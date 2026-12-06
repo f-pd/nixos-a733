@@ -10,7 +10,7 @@ modules below from its own flake and builds its own image.
 > Status: the vendor variant (the manufacturer's kernel, boot chain, firmware
 > and drivers) builds and is published under Releases. The mainline variants
 > build in CI and have not run on a board yet: the open boot chain (U-Boot
-> SPL with our own DRAM init, TF-A, U-Boot), and Linux 7.3.4 with a vendored
+> SPL with our own DRAM init, TF-A, U-Boot), and the latest stable Linux with a vendored
 > A733 patch stack and a device tree for the board written from its
 > schematic. See [docs/boot-chain-bases.md](docs/boot-chain-bases.md),
 > [docs/kernel-zero3w.md](docs/kernel-zero3w.md) and
