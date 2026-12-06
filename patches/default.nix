@@ -1,5 +1,10 @@
 # Reads patches/index.json and checks it, so a broken index fails at
 # evaluation time instead of halfway through a kernel build.
+#
+# supersededIn = { version; by; } marks a patch whose fix reached the kernel
+# in a different form (another author, reworked hunks): from that kernel
+# version on it is left out. Patches merged as they are need no entry: the
+# build detects them (kernel/source.nix).
 { lib }:
 let
   index = lib.importJSON ./index.json;
@@ -19,6 +24,8 @@ let
       throw "patches/index.json: ${entry.file} has no origin"
     else if !(builtins.pathExists path) then
       throw "patches/index.json: ${entry.layer}/${entry.file} does not exist"
+    else if entry ? supersededIn && !(entry.supersededIn ? version && entry.supersededIn ? by) then
+      throw "patches/index.json: ${entry.file} has supersededIn without version or by"
     else
       entry // { inherit path; };
 
