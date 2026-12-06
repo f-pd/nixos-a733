@@ -16,6 +16,10 @@
 let
   src = callPackage ./source.nix { };
   dtb = "allwinner/sun60i-a733-orangepi-zero3w.dtb";
+
+  # nixpkgs' libfdt bindings install as "libfdt" while dtschema asks for
+  # "pylibfdt": the module is there, only the metadata check fails.
+  dtschema = python3.pkgs.dtschema.overridePythonAttrs { dontCheckRuntimeDeps = true; };
 in
 stdenv.mkDerivation {
   pname = "a733-dtbs-check";
@@ -27,7 +31,7 @@ stdenv.mkDerivation {
     flex
     bc
     dtc
-    (python3.withPackages (ps: [ ps.dtschema ]))
+    (python3.withPackages (_: [ dtschema ]))
   ];
 
   dontConfigure = true;
