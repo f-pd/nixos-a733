@@ -50,7 +50,8 @@ jobs:
         run: |
           git config user.name "Alessio Corsi"
           git config user.email "alessio.corsi@gmail.com"
-          git add kernel/version.json
+          python3 ci/readme-versions.py
+          git add kernel/version.json README.md
           git commit -m "chore(kernel): bump to $VERSION"
           git push origin develop
 
