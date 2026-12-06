@@ -24,7 +24,7 @@ jobs:
           ref: develop
           # ensure-build.sh walks back to the last change of the pin.
           fetch-depth: 100
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
 
       - name: Pick a kernel release
         id: bump
