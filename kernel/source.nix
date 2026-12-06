@@ -21,8 +21,16 @@ let
   series =
     layer: list:
     writeText "linux-a733-patches-${layer}" (lib.concatMapStrings (p: "${p.path} ${p.file}\n") list);
-  baseSeries = series "base" patches.base;
-  optionalSeries = series "optional" patches.optional;
+
+  # Patches whose fix reached this kernel in another form (patches/default.nix).
+  superseded = p: p ? supersededIn && lib.versionAtLeast pin.version p.supersededIn.version;
+  baseSeries = series "base" (lib.filter (p: !superseded p) patches.base);
+  optionalSeries = series "optional" (lib.filter (p: !superseded p) patches.optional);
+  supersededList = writeText "linux-a733-patches-superseded" (
+    lib.concatMapStrings (p: "${p.layer} ${p.file}\t${p.supersededIn.by}\n") (
+      lib.filter superseded patches.all
+    )
+  );
 in
 stdenvNoCC.mkDerivation {
   pname = "linux-a733-source";
@@ -46,8 +54,12 @@ stdenvNoCC.mkDerivation {
     runHook prePatch
     : > .a733-optional-skipped
     : > .a733-upstreamed
+    while IFS=$'\t' read -r entry by; do
+      echo "a733: ''${entry#* } is superseded upstream by $by, left out"
+      echo "$entry" >> .a733-upstreamed
+    done < ${supersededList}
 
-    # Prints applied, upstream or conflict.
+    # Fails when the patch neither applies nor is already in the tree.
     a733_try() {
       local layer=$1 path=$2 file=$3
       if patch -p1 --batch --forward --dry-run --silent < "$path" > /dev/null 2>&1; then
