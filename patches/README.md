@@ -31,6 +31,26 @@ Every patch needs an entry in `index.json`:
 A patch file without an entry is ignored, and an entry without a file fails
 evaluation. Patches apply with `patch -p1` from the root of the kernel tree.
 
+Before a patch is applied, `kernel/source.nix` checks whether the tree already
+holds it: when the patch does not apply forward but applies in reverse with no
+fuzz, every line it adds is already there, so it was merged upstream. It is
+left out and listed in `.a733-upstreamed` at the root of the patched source,
+and CI keeps an issue with the list. A patch that is only partly upstream
+passes neither check: a base patch then fails the build, an optional one is
+skipped.
+
+When the fix of a patch reached the kernel in another form (another author,
+reworked hunks), neither check sees it. Mark the entry by hand:
+
+```json
+"supersededIn": { "version": "7.3.7", "by": "e35e360bd668 (\"mmc: sunxi: ...\")" }
+```
+
+From that kernel version on the patch is left out and listed with the others.
+`import-stack.py` keeps the note across re-imports. When `kernel-bump` meets a
+base patch that neither applies nor is upstream, its issue lists the stable
+commits that may have taken the patch's place (`ci/find-superseding.py`).
+
 ## Where the patches come from
 
 The numbered files are a vendored copy of `DockSeed/a7s-linux-mainline`, written by

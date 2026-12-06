@@ -28,12 +28,25 @@ jobs:
   # The mainline kernel is only worth building once it carries the A733
   # patches: without them it is a plain kernel.org build that cannot boot the
   # board. The job turns itself on with the first base patch.
+  #
+  # On develop it also opens the release candidate issue, which mentions the
+  # owner: every report of this run goes there as a comment, so it arrives by
+  # email.
   plan:
     runs-on: ubuntu-24.04-arm
     outputs:
       mainline: ${{ steps.patches.outputs.mainline }}
+      rc: ${{ steps.rc.outputs.number }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Open the release candidate issue
+        id: rc
+        if: github.ref_name == 'develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "number=$(ci/rc.sh open "$GITHUB_SHA" "$(jq -r .version kernel/version.json)")" >> "$GITHUB_OUTPUT"
       - name: Look for base patches
         id: patches
         run: |
@@ -61,11 +74,25 @@ jobs:
           # Anything marked nopublish holds firmware without a redistribution grant.
           pushFilter: '(-source$|-source-[0-9][^/]*$|\.img(\.zst)?$|-nopublish)'
 
-      - name: Patch kernel source
+      # Read before anything can fail, so that a failure report names the
+      # kernel it failed on.
+      - name: Read kernel version
         id: source
+        run: echo "version=$(jq -r .version kernel/version.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Patch kernel source
+        run: nix build -L .#kernel-source -o source
+
+      # Before anything is built from it or cached: what applied, what was
+      # left out because it is upstream, what was skipped.
+      - name: Report the patches on the release candidate
+        if: needs.plan.outputs.rc != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
         run: |
-          nix build -L .#kernel-source -o source
-          echo "version=$(jq -r .version kernel/version.json)" >> "$GITHUB_OUTPUT"
+          ci/patch-report.sh source "$VERSION" > "$RUNNER_TEMP/patches.md"
+          ci/rc.sh comment "${{ needs.plan.outputs.rc }}" "$RUNNER_TEMP/patches.md"
 
       # Issues are for the branches that are meant to build: a branch in
       # progress reports in its own run.
@@ -75,6 +102,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.source.outputs.version }}
         run: ci/report-skipped.sh source/.a733-optional-skipped "$VERSION"
+
+      - name: Report patches already upstream
+        if: github.ref_name == 'main' || github.ref_name == 'develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+        run: ci/report-upstreamed.sh source/.a733-upstreamed "$VERSION"
+
+      - name: List patches already upstream
+        run: |
+          if [ -s source/.a733-upstreamed ]; then
+            echo "Patches left out, their changes are already in Linux ${{ steps.source.outputs.version }}:"
+            cat source/.a733-upstreamed
+          else
+            echo "No patch is upstream yet"
+          fi
 
       - name: List skipped optional patches
         run: |
@@ -91,6 +134,41 @@ jobs:
       - name: Check the board device tree
         run: ls -l result-kernel/dtbs/allwinner/sun60i-a733-orangepi-zero3w.dtb
 
+      # The board's device tree against the bindings of the patched tree.
+      # Reported, not a gate: the vendored stack has warnings of its own.
+      - name: Check the board device tree against its bindings
+        id: dtbs
+        run: |
+          nix build -L .#dtbs-check -o dtbs-check
+          count=$(grep -c . dtbs-check/warnings.txt || true)
+          echo "warnings=$count" >> "$GITHUB_OUTPUT"
+          cat dtbs-check/warnings.txt
+
+      - name: Report the device tree check on the release candidate
+        if: needs.plan.outputs.rc != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### dtbs_check of the Zero 3W device tree"
+            echo
+            if [ -s dtbs-check/warnings.txt ]; then
+              echo "${{ steps.dtbs.outputs.warnings }} warnings (reported, not blocking):"
+              echo
+              echo '```'
+              head -n 40 dtbs-check/warnings.txt
+              echo '```'
+            else
+              echo "No warnings."
+            fi
+          } > "$RUNNER_TEMP/dtbs.md"
+          ci/rc.sh comment "${{ needs.plan.outputs.rc }}" "$RUNNER_TEMP/dtbs.md"
+
+      # NixOS on this kernel in QEMU, up to multi-user: catches a patch that
+      # breaks common code. Emulated, no KVM on the runners.
+      - name: Boot the kernel in QEMU
+        run: nix build -L .#checks.aarch64-linux.kernel-boot --option extra-system-features nixos-test
+
       # The image holds the firmware with the PHY training firmware in it:
       # it is built to prove that it builds, and is neither cached (push
       # filter) nor uploaded.
@@ -104,6 +182,14 @@ jobs:
           VERSION: ${{ steps.source.outputs.version }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: ci/report-failure.sh "$VERSION" "$RUN_URL"
+
+      - name: Close failure issues of older builds
+        if: success() && (github.ref_name == 'main' || github.ref_name == 'develop')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: ci/report-success.sh "$VERSION" "$RUN_URL"
 
   # The mainline boot chain: BL31 and U-Boot with our DRAM init, one file for
   # the card. It links the PHY training firmware, which has no redistribution
@@ -217,3 +303,79 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: ci/report-failure.sh "6.6 vendor" "$RUN_URL"
+
+  # Every job of a develop build passed: the commit that was built becomes a
+  # release on main (ci/promote.sh), with no one to click. Any failure, or a
+  # build cancelled by a newer push, stops here and says so on the release
+  # candidate issue.
+  release-gate:
+    needs: [plan, mainline, firmware, vendor-uboot, vendor]
+    if: always() && github.ref_name == 'develop' && needs.plan.outputs.rc != ''
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Collect the results
+        id: results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "### Checks of $RUN_URL"
+            echo
+            echo "| Job | Result |"
+            echo "|---|---|"
+            jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' <<< "$RESULTS"
+          } > "$RUNNER_TEMP/results.md"
+          if jq -e 'all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null; then
+            echo "verdict=green" >> "$GITHUB_OUTPUT"
+          elif jq -e 'any(.[]; .result == "cancelled")' <<< "$RESULTS" > /dev/null; then
+            echo "verdict=cancelled" >> "$GITHUB_OUTPUT"
+          else
+            echo "verdict=red" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Not released
+        if: steps.results.outputs.verdict != 'green'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERDICT: ${{ steps.results.outputs.verdict }}
+        run: |
+          {
+            cat "$RUNNER_TEMP/results.md"
+            echo
+            if [ "$VERDICT" = cancelled ]; then
+              echo "Cancelled, a newer build of develop replaces this one. Not released."
+            else
+              echo "Not released: the failed jobs have the details. Fixes on develop start a new candidate."
+            fi
+          } > "$RUNNER_TEMP/verdict.md"
+          ci/rc.sh close "${{ needs.plan.outputs.rc }}" "$RUNNER_TEMP/verdict.md"
+
+      - name: Release
+        if: steps.results.outputs.verdict == 'green'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(ci/promote.sh "$GITHUB_SHA")
+          {
+            cat "$RUNNER_TEMP/results.md"
+            echo
+            if [ -z "$version" ]; then
+              echo "Every check passed, but main already holds these changes: nothing to release."
+            else
+              echo "Every check passed: released as **$version** on main. The release workflow publishes \`v$version\`."
+            fi
+          } > "$RUNNER_TEMP/verdict.md"
+          # Pushes made with the workflow token do not trigger workflows.
+          if [ -n "$version" ]; then
+            gh workflow run release.yml --ref main
+          fi
+          ci/rc.sh close "${{ needs.plan.outputs.rc }}" "$RUNNER_TEMP/verdict.md"

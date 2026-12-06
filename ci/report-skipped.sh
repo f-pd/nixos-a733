@@ -14,7 +14,9 @@ fi
 
 title="Optional patches skipped on Linux $version"
 
-if gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number' | grep -q .; then
+# Exact title match: the search API matches words, not titles.
+if gh issue list --state open --limit 200 --json number,title \
+  --jq ".[] | select(.title == \"$title\") | .number" | grep -q .; then
   echo "Issue already open: $title"
   exit 0
 fi
