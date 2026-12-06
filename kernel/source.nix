@@ -35,18 +35,43 @@ stdenvNoCC.mkDerivation {
 
   nativeBuildInputs = [ patch ];
 
+  # Each patch is first tried forward. When that fails, a reverse dry-run with
+  # no fuzz tells whether the tree already holds every line the patch adds:
+  # then the change was merged upstream (often a stable backport) and the
+  # patch is left out instead of failing the build. Such patches are listed in
+  # .a733-upstreamed, which CI turns into an issue so that the stack can drop
+  # them. A patch that is only partly upstream fails both checks and stops
+  # the build (base) or is skipped (optional): that needs a human.
   patchPhase = ''
     runHook prePatch
     : > .a733-optional-skipped
+    : > .a733-upstreamed
+
+    # Prints applied, upstream or conflict.
+    a733_try() {
+      local layer=$1 path=$2 file=$3
+      if patch -p1 --batch --forward --dry-run --silent < "$path" > /dev/null 2>&1; then
+        echo "a733: applying $layer patch $file"
+        patch -p1 --batch --forward --silent < "$path"
+        return 0
+      fi
+      if patch -p1 --batch --reverse --fuzz=0 --dry-run --silent < "$path" > /dev/null 2>&1; then
+        echo "a733: $layer patch $file is already in the tree, left out"
+        echo "$layer $file" >> .a733-upstreamed
+        return 0
+      fi
+      return 1
+    }
+
     while read -r path file; do
-      echo "a733: applying base patch $file"
-      patch -p1 --batch --forward < "$path"
+      if ! a733_try base "$path" "$file"; then
+        echo "a733: base patch $file neither applies nor is already in the tree:"
+        patch -p1 --batch --forward --dry-run < "$path" || true
+        exit 1
+      fi
     done < ${baseSeries}
     while read -r path file; do
-      if patch -p1 --batch --forward --dry-run --silent < "$path" > /dev/null 2>&1; then
-        echo "a733: applying optional patch $file"
-        patch -p1 --batch --forward --silent < "$path"
-      else
+      if ! a733_try optional "$path" "$file"; then
         echo "a733: skipping optional patch $file, it does not apply"
         echo "$file" >> .a733-optional-skipped
       fi
