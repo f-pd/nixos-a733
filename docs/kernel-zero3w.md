@@ -14,7 +14,7 @@ device tree is rewritten for its bindings; nothing else depends on the choice.
 
 | Item | Value |
 |---|---|
-| Kernel | the release in `kernel/version.json`, moved by `kernel-bump` (7.3.8 on 2026-12-06); the stack is written for 7.3.7 |
+| Kernel | the release in `kernel/version.json`, moved by `kernel-bump` (the current one is in the README's Builds table); the stack is written for 7.3.7 |
 | Stack | `DockSeed/a7s-linux-mainline` @ `4f20394e5489` (release `v7.3.7-R1`), 375 patches, GPL-2.0-only, tested by its author on the Radxa Cubie A7S only |
 | Vendored as | `patches/base/` (242) and `patches/optional/` (133), unchanged, with their authors' trailers; `patches/index.json` names the origin of each |
 | Ours | three patches at the end of the base layer: the board's compatible, `sun60i-a733-orangepi-zero3w.dts`, and the CPU and DSU operating points for it |
