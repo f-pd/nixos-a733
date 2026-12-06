@@ -31,7 +31,8 @@ open)
     echo
     echo "Changes since $last:"
     echo
-    git log --no-merges --format='- `%h` %s' "origin/main..$sha" | head -n 50
+    # -n, not head: head closes the pipe early and pipefail ends the script.
+    git log -n 50 --no-merges --format='- `%h` %s' "origin/main..$sha"
   } > "$body"
   url=$(gh issue create --title "$title" --label release --body-file "$body" 2> /dev/null \
     || gh issue create --title "$title" --body-file "$body")
