@@ -1,0 +1,53 @@
+# Checks the board's device tree against the bindings of the patched tree
+# (make dtbs_check). The output is the list of warnings for our device tree;
+# CI reports them and does not fail on them, since the vendored stack has
+# warnings of its own that are not ours to fix.
+{
+  lib,
+  stdenv,
+  callPackage,
+  bison,
+  flex,
+  bc,
+  dtc,
+  python3,
+  ...
+}:
+let
+  src = callPackage ./source.nix { };
+  dtb = "allwinner/sun60i-a733-orangepi-zero3w.dtb";
+in
+stdenv.mkDerivation {
+  pname = "a733-dtbs-check";
+  inherit (src) version;
+  inherit src;
+
+  nativeBuildInputs = [
+    bison
+    flex
+    bc
+    dtc
+    (python3.withPackages (ps: [ ps.dtschema ]))
+  ];
+
+  dontConfigure = true;
+
+  buildPhase = ''
+    runHook preBuild
+    make ARCH=arm64 defconfig
+    make ARCH=arm64 -j$NIX_BUILD_CORES CHECK_DTBS=y ${dtb} 2>&1 | tee check.log
+    runHook postBuild
+  '';
+
+  installPhase = ''
+    runHook preInstall
+    mkdir -p $out
+    # Only the lines about our device tree.
+    grep -F 'sun60i-a733-orangepi-zero3w' check.log > $out/warnings.txt || true
+    cp check.log $out/full.log
+    runHook postInstall
+  '';
+
+  meta.description = "dtbs_check of the Orange Pi Zero 3W device tree";
+  meta.platforms = lib.platforms.linux;
+}
