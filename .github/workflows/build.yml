@@ -46,7 +46,11 @@ jobs:
         if: github.ref_name == 'develop'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: echo "number=$(ci/rc.sh open "$GITHUB_SHA" "$(jq -r .version kernel/version.json)")" >> "$GITHUB_OUTPUT"
+        run: |
+          number=$(ci/rc.sh open "$GITHUB_SHA" "$(jq -r .version kernel/version.json)")
+          [ -n "$number" ] || { echo "::error::No release candidate issue"; exit 1; }
+          echo "Release candidate: #$number"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
       - name: Look for base patches
         id: patches
         run: |
@@ -138,6 +142,9 @@ jobs:
       # Reported, not a gate: the vendored stack has warnings of its own.
       - name: Check the board device tree against its bindings
         id: dtbs
+        # A report, not a gate: when the check itself cannot run, say so and
+        # go on.
+        continue-on-error: true
         run: |
           nix build -L .#dtbs-check -o dtbs-check
           count=$(grep -c . dtbs-check/warnings.txt || true)
@@ -152,7 +159,9 @@ jobs:
           {
             echo "### dtbs_check of the Zero 3W device tree"
             echo
-            if [ -s dtbs-check/warnings.txt ]; then
+            if [ "${{ steps.dtbs.outcome }}" != success ]; then
+              echo "The check could not run: see the step log of this run."
+            elif [ -s dtbs-check/warnings.txt ]; then
               echo "${{ steps.dtbs.outputs.warnings }} warnings (reported, not blocking):"
               echo
               echo '```'
