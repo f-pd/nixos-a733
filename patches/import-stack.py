@@ -110,6 +110,13 @@ def main():
     with open(index_path) as f:
         old = json.load(f)["patches"]
     local = [e for e in old if not e.get("stack")]
+    # Hand-written notes on stack patches survive a re-import, matched by
+    # series and patch name.
+    kept = {
+        (e["stack"], e["file"].split("--", 1)[1]): e["supersededIn"]
+        for e in old
+        if e.get("stack") and e.get("supersededIn")
+    }
     for e in old:
         if e.get("stack"):
             os.remove(os.path.join(HERE, e["layer"], e["file"]))
@@ -122,15 +129,16 @@ def main():
         file = "%04d-%s--%s" % (n, series, name)
         os.makedirs(os.path.join(HERE, layer), exist_ok=True)
         shutil.copyfile(src, os.path.join(HERE, layer, file))
-        entries.append(
-            {
-                "file": file,
-                "layer": layer,
-                "origin": "%s/blob/%s/patches/%s" % (url, commit, rel),
-                "description": subject(src),
-                "stack": series,
-            }
-        )
+        entry = {
+            "file": file,
+            "layer": layer,
+            "origin": "%s/blob/%s/patches/%s" % (url, commit, rel),
+            "description": subject(src),
+            "stack": series,
+        }
+        if (series, name) in kept:
+            entry["supersededIn"] = kept[(series, name)]
+        entries.append(entry)
 
     patches = entries + local
     with open(index_path, "w") as f:

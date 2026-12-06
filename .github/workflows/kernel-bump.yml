@@ -1,7 +1,9 @@
 name: kernel-bump
 
-# Nightly: when kernel.org publishes a new stable release, pin it in
-# kernel/version.json on develop and start a full build.
+# Nightly: pin the newest kernel.org release on which the A733 base patches
+# apply in kernel/version.json on develop, and make sure develop gets a full
+# build after every pin change. See ci/kernel-bump.sh for how the release is
+# chosen.
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -10,24 +12,40 @@ on:
 permissions:
   contents: write
   actions: write
+  issues: write
 
 jobs:
   bump:
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           ref: develop
+          # ensure-build.sh walks back to the last change of the pin.
+          fetch-depth: 100
       - uses: cachix/install-nix-action@v31
 
-      - name: Check kernel.org
+      - name: Pick a kernel release
         id: bump
+        env:
+          NOTES_DIR: ${{ runner.temp }}/kernel-bump
         run: ci/kernel-bump.sh
 
-      - name: Commit and build
-        if: steps.bump.outputs.changed == 'true'
+      - name: Report releases the patches do not apply on
+        if: steps.bump.outputs.blocked != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          BLOCKED: ${{ steps.bump.outputs.blocked }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for v in $BLOCKED; do
+            ONCE=1 NOTES="$RUNNER_TEMP/kernel-bump/$v.md" ci/report-failure.sh "$v" "$RUN_URL"
+          done
+
+      - name: Commit the new pin
+        if: steps.bump.outputs.changed == 'true'
+        env:
           VERSION: ${{ steps.bump.outputs.version }}
         run: |
           git config user.name "Alessio Corsi"
@@ -35,6 +53,11 @@ jobs:
           git add kernel/version.json
           git commit -m "chore(kernel): bump to $VERSION"
           git push origin develop
-          # Pushes made with the workflow token do not trigger workflows,
-          # so the build is started explicitly.
-          gh workflow run build.yml --ref develop
+
+      # Pushes made with the workflow token do not trigger workflows, so the
+      # build is started explicitly; this also catches a build that a
+      # failed dispatch left out on an earlier night.
+      - name: Make sure develop is built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/ensure-build.sh develop

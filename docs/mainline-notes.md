@@ -22,8 +22,8 @@ the repositories on that date. Nothing here was run on the board.
 
 - **Linux**: A733 not merged as a platform. Series on linux-sunxi during 2026: CCU and PRCM (Junhui Liu, v3, 2026-09-04),
   DMA (Yuanshen Cao, v4, 2026-08-26), RTC CCU (v7, 2026-07-23), pinctrl (Andre Przywara), SoC and Cubie A7S device tree
-  (Enzo Adriano, 2026-06). Stack A's `patches/series` marks six series as applied for 7.4, pinctrl among them: they drop
-  out of `patches/` when `kernel-bump` reaches 7.4.
+  (Enzo Adriano, 2026-06). Stack A's `patches/series` marks six series as applied for 7.4, pinctrl among them: the build leaves
+  them out on its own once the kernel holds them (see `patches/README.md`).
 - **U-Boot**: `MACH_SUN60I_A733` is absent from master. Yixun Lan's series "sunxi: Add support for A733 SoC" is at v3
   (2026-01-13), reviewed by Andre Przywara. It relies on vendor code for DRAM init: there is no open DRAM driver.
 - **TF-A**: `plat/allwinner/` on master `d70b52d` (2026-11-11) has `sun50i_a64`, `sun50i_h6`, `sun50i_h616`,
