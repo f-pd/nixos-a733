@@ -28,6 +28,8 @@ jobs:
 
       - name: Pick a kernel release
         id: bump
+        env:
+          NOTES_DIR: ${{ runner.temp }}/kernel-bump
         run: ci/kernel-bump.sh
 
       - name: Report releases the patches do not apply on
@@ -38,7 +40,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           for v in $BLOCKED; do
-            ONCE=1 ci/report-failure.sh "$v" "$RUN_URL"
+            ONCE=1 NOTES="$RUNNER_TEMP/kernel-bump/$v.md" ci/report-failure.sh "$v" "$RUN_URL"
           done
 
       - name: Commit the new pin
