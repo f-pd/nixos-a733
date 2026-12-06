@@ -1,0 +1,51 @@
+name: readme
+
+# The version tables and the download commands in README.md are written by
+# ci/readme-versions.py from the files that pin each component (VERSION,
+# flake.lock, kernel/version.json, patches/index.json,
+# bootloader/sources.json, vendor/sources.json). On every push to main or
+# develop this rewrites them and commits the result when it changed, so no
+# version in the README is ever edited by hand.
+#
+# Pushes made with the workflow token do not start workflows: this commit
+# starts neither build nor release, and kernel-bump and ci/promote.sh, which
+# push with that token, rewrite the README in their own commits.
+on:
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: readme-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  readme:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rewrite the versions
+        run: python3 ci/readme-versions.py
+      - name: Commit
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git diff --quiet -- README.md && exit 0
+          git config user.name "Alessio Corsi"
+          git config user.email "alessio.corsi@gmail.com"
+          git add README.md
+          git commit -m "docs(readme): update component versions"
+          # The branch may have moved on during the run: start again from its
+          # new head, once.
+          git push origin "HEAD:$BRANCH" || {
+            git fetch origin "$BRANCH"
+            git reset --hard FETCH_HEAD
+            python3 ci/readme-versions.py
+            git diff --quiet -- README.md && exit 0
+            git add README.md
+            git commit -m "docs(readme): update component versions"
+            git push origin "HEAD:$BRANCH"
+          }

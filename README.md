@@ -18,33 +18,46 @@ modules below from its own flake and builds its own image.
 
 ## Builds
 
-Component versions in each build, read from the repository. The latest
-release is what `main` holds; `develop` is what the next one will ship.
-
 [![release](https://img.shields.io/github/v/release/f-pd/nixos-a733?label=latest%20release)](https://github.com/f-pd/nixos-a733/releases/latest)
 [![build](https://img.shields.io/github/actions/workflow/status/f-pd/nixos-a733/build.yml?branch=develop&label=develop%20build)](https://github.com/f-pd/nixos-a733/actions/workflows/build.yml)
 
-### Vendor
-
-The manufacturer's kernel, boot chain, firmware and drivers: see [vendor/README.md](vendor/README.md).
-
-| Component | Latest release | develop |
-|-----------|----------------|---------|
-| NixOS | ![nixpkgs](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fmain%2Fflake.lock&query=%24.nodes.nixpkgs.original.ref&label=nixpkgs&color=5277C3) | ![nixpkgs](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fdevelop%2Fflake.lock&query=%24.nodes.nixpkgs.original.ref&label=nixpkgs&color=5277C3) |
-| Kernel | ![linux](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fmain%2Fvendor%2Fsources.json&query=%24.kernel.version&label=linux&color=FCC624) | ![linux](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fdevelop%2Fvendor%2Fsources.json&query=%24.kernel.version&label=linux&color=FCC624) |
-| U-Boot | ![u-boot](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fmain%2Fvendor%2Fsources.json&query=%24%5B%27u-boot%27%5D.version&label=u-boot&color=orange) | ![u-boot](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fdevelop%2Fvendor%2Fsources.json&query=%24%5B%27u-boot%27%5D.version&label=u-boot&color=orange) |
-| Wi-Fi/BT firmware | ![aic8800d80](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fmain%2Fvendor%2Fsources.json&query=%24.firmware.version&label=aic8800d80&color=blue) | ![aic8800d80](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fdevelop%2Fvendor%2Fsources.json&query=%24.firmware.version&label=aic8800d80&color=blue) |
-| Video engine | ![libcedarc](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fmain%2Fvendor%2Fsources.json&query=%24.packages.files.libcedarc.version&label=libcedarc&color=blue) | ![libcedarc](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fdevelop%2Fvendor%2Fsources.json&query=%24.packages.files.libcedarc.version&label=libcedarc&color=blue) |
-| GStreamer OMX | ![gst-omx](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fmain%2Fvendor%2Fsources.json&query=%24.packages.files%5B%27gst-omx%27%5D.version&label=gst-omx&color=blue) | ![gst-omx](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fdevelop%2Fvendor%2Fsources.json&query=%24.packages.files%5B%27gst-omx%27%5D.version&label=gst-omx&color=blue) |
-| Camera ISP | ![libAWIspApi](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fmain%2Fvendor%2Fsources.json&query=%24.packages.files.libAWIspApi.version&label=libAWIspApi&color=blue) | ![libAWIspApi](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fdevelop%2Fvendor%2Fsources.json&query=%24.packages.files.libAWIspApi.version&label=libAWIspApi&color=blue) |
-| NPU runtime | ![viplite](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fmain%2Fvendor%2Fsources.json&query=%24.packages.npuVersion&label=viplite&color=blue) | ![viplite](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fdevelop%2Fvendor%2Fsources.json&query=%24.packages.npuVersion&label=viplite&color=blue) |
-| GPU drivers | ![powervr](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fmain%2Fvendor%2Fsources.json&query=%24.packages.files.gpu.version&label=powervr&color=blue) | ![powervr](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ff-pd%2Fnixos-a733%2Fdevelop%2Fvendor%2Fsources.json&query=%24.packages.files.gpu.version&label=powervr&color=blue) |
+<!-- versions:start -->
+nixos-a733 **0.4.2**. These tables are written by `ci/readme-versions.py`
+from the files that pin each component, so they always match the branch they
+are on: on `main` the latest release, on
+[`develop`](https://github.com/f-pd/nixos-a733/blob/develop/README.md#builds) what the
+next release will ship.
 
 ### Mainline
 
-Latest LTS and latest stable kernel.org kernels with the A733 patches: not available yet.
+Built in CI, not yet run on a board.
 
-Firmware: `nix build .#firmware` gives `u-boot-sunxi-with-spl.bin`, to be written at 128 KiB
+| Component | Version | Source |
+|-----------|---------|--------|
+| NixOS (nixpkgs) | `nixos-unstable` of 2026-11-05 | [`f9a75f4`](https://github.com/NixOS/nixpkgs/commit/f9a75f41be3a74eab55d3a7679d34ad6cc0da977) |
+| Linux, latest stable | [7.3.8](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.8) | kernel.org, `kernel/version.json`, moved nightly by `kernel-bump` |
+| A733 patches | 245 base, 133 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
+| TF-A | [`f4c0b0d`](https://github.com/dlan17/trusted-firmware-a/commit/f4c0b0dba78a2d9916154c130979992caa3f3156) + 2 patches | [`dlan17/trusted-firmware-a`](https://github.com/dlan17/trusted-firmware-a/tree/A733) `A733` |
+| U-Boot | [`d79733d`](https://github.com/radxa/u-boot/commit/d79733d67cc54120a7897f7dba9cb84611acfb4c) + 5 patches | [`radxa/u-boot`](https://github.com/radxa/u-boot/tree/u-boot-dlan17) `u-boot-dlan17` |
+
+### Vendor
+
+The manufacturer's kernel, boot chain, firmware and drivers: see
+[vendor/README.md](vendor/README.md). Published under Releases.
+
+| Component | Version | Source |
+|-----------|---------|--------|
+| Linux | 6.6.98 @ [`2ac08e8`](https://github.com/orangepi-xunlong/linux-orangepi/commit/2ac08e8c7cdc28abbdc5c9a9dd812f887ae9c79f) | [`orangepi-xunlong/linux-orangepi`](https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-6.6-sun60iw2) `orange-pi-6.6-sun60iw2` |
+| U-Boot | 2018.05 @ [`b791be8`](https://github.com/orangepi-xunlong/u-boot-orangepi/commit/b791be842935b27268ae3d00e943a9075495f30a) | [`orangepi-xunlong/u-boot-orangepi`](https://github.com/orangepi-xunlong/u-boot-orangepi/tree/v2018.05-sun60iw2) `v2018.05-sun60iw2` |
+| Wi-Fi/BT firmware (aic8800d80) | [`dc163b0`](https://github.com/orangepi-xunlong/firmware/commit/dc163b0ed2e0272d9ee31977a0e0a04884f0ae61) | [`orangepi-xunlong/firmware`](https://github.com/orangepi-xunlong/firmware) |
+| Video engine (libcedarc) | 2.0.0 | [`orangepi-xunlong/rk-rootfs-build`](https://github.com/orangepi-xunlong/rk-rootfs-build/tree/sun60iw2_packages) `sun60iw2_packages` @ [`7b6d78d`](https://github.com/orangepi-xunlong/rk-rootfs-build/commit/7b6d78d4f5eaefd5456777fbea5057a0876e8f4d) |
+| GStreamer OMX | 1.18.3 | [`orangepi-xunlong/rk-rootfs-build`](https://github.com/orangepi-xunlong/rk-rootfs-build/tree/sun60iw2_packages) `sun60iw2_packages` @ [`7b6d78d`](https://github.com/orangepi-xunlong/rk-rootfs-build/commit/7b6d78d4f5eaefd5456777fbea5057a0876e8f4d) |
+| Camera ISP (libAWIspApi) | 1.0.0 | [`orangepi-xunlong/rk-rootfs-build`](https://github.com/orangepi-xunlong/rk-rootfs-build/tree/sun60iw2_packages) `sun60iw2_packages` @ [`7b6d78d`](https://github.com/orangepi-xunlong/rk-rootfs-build/commit/7b6d78d4f5eaefd5456777fbea5057a0876e8f4d) |
+| GPU drivers (PowerVR) | 24.2.6603887 | [`orangepi-xunlong/rk-rootfs-build`](https://github.com/orangepi-xunlong/rk-rootfs-build/tree/sun60iw2_packages) `sun60iw2_packages` @ [`7b6d78d`](https://github.com/orangepi-xunlong/rk-rootfs-build/commit/7b6d78d4f5eaefd5456777fbea5057a0876e8f4d) |
+| NPU runtime (viplite) | `7b6d78d` | [`orangepi-xunlong/rk-rootfs-build`](https://github.com/orangepi-xunlong/rk-rootfs-build/tree/sun60iw2_packages) `sun60iw2_packages` @ [`7b6d78d`](https://github.com/orangepi-xunlong/rk-rootfs-build/commit/7b6d78d4f5eaefd5456777fbea5057a0876e8f4d) |
+<!-- versions:end -->
+
+Mainline firmware: `nix build .#firmware` gives `u-boot-sunxi-with-spl.bin`, to be written at 128 KiB
 of the card, and `sunxi-spl.bin` for FEL. It is built from source except for the training
 firmware of the DRAM PHY, which the build cuts out of the manufacturer's boot0: the result is
 for your own board and is not published. Untested on hardware.
@@ -74,7 +87,7 @@ for your own board and is not published. Untested on hardware.
 | `packages.aarch64-linux.dram-payload` | the DRAM PHY firmware, cut out of the manufacturer's boot0. Not for publishing |
 | `packages.aarch64-linux.spl-zero-payload` | the same build with zeros in place of that firmware: what CI uploads |
 | `packages.aarch64-linux.sd-image-generic` | minimal image: root login on the serial console, guided first login |
-| `packages.aarch64-linux.kernel-vendor`, `boot-vendor` | the manufacturer's 6.6 kernel and boot chain |
+| `packages.aarch64-linux.kernel-vendor`, `boot-vendor` | the manufacturer's kernel and boot chain |
 | `packages.aarch64-linux.sd-image-vendor` | the minimal image on the manufacturer's kernel and boot chain |
 | `nixosModules.hardware` | kernel, console on `ttyS0` at 115200 baud, device tree, binary cache |
 | `nixosModules.sd-image` | SD image with the boot chain written before the first partition |
@@ -127,6 +140,7 @@ public key:  nixos-a733.cachix.org-1:rMgMVYYwVjmvg4b8FX59uavFlLCqP0YuR6O8NXgqcWY
 | `ci` | every push and pull request | evaluates the flake, checks formatting, runs the DRAM library against the reference scripts; builds no derivation |
 | `build` | push to `main` or `develop` touching the build, or by hand | builds the vendor image (kept as an artifact), the mainline firmware (layout checked; the SPL without the DRAM PHY firmware kept as an artifact) and the mainline kernel and image, runs `dtbs_check` on the board's device tree and boots NixOS on the kernel in QEMU, on native ARM runners, pushing to Cachix except what holds firmware without a redistribution grant. On `develop` it reports every step on a release candidate issue that mentions the owner (so it arrives by email) and, when every job passed, releases the commit it built to `main` with no human step (`ci/promote.sh`) |
 | `release` | push to `main`, started by `build` after an automatic release, or by hand on `develop` | on `main`, publishes the version in `VERSION` as a GitHub Release, tag `v<VERSION>`, with the vendor SD image and its checksum, and skips versions already released; on `develop`, publishes a pre-release `v<next minor>-dev.<run>` to try on the board, never marked as latest |
+| `readme` | push to `main` or `develop` | rewrites the version tables and the download commands of this README from the files that pin them (`ci/readme-versions.py`) and commits the result when it changed; `kernel-bump` and `ci/promote.sh` do the same in their own commits |
 | `kernel-bump` | nightly and by hand | pins the newest kernel.org release on which the base patches apply (latest stable first, then the newest release of the series pinned now) on `develop`, opens an issue for releases they do not apply on, and starts `build` unless a build already covers the pin |
 
 A patch whose changes are already in the kernel (merged upstream, often as a
@@ -142,10 +156,12 @@ issue lists what was skipped.
 Ready SD images are on the
 [Releases](https://github.com/f-pd/nixos-a733/releases) page. To write one:
 
+<!-- download:start -->
 ```
-sha256sum -c nixos-a733-vendor-v0.3.2.img.zst.sha256
-zstd -dc nixos-a733-vendor-v0.3.2.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-vendor-v0.4.2.img.zst.sha256
+zstd -dc nixos-a733-vendor-v0.4.2.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
+<!-- download:end -->
 
 Pre-releases (`v<x.y.z>-dev.<n>`) are images from `develop`, published to be
 tried on the board before a release. Builds of `develop` also keep the image
