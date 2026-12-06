@@ -41,6 +41,13 @@ if [ "$dev_version" != "$version" ]; then
   git add VERSION
   git commit -q -m "chore(release): $version"
 fi
+# The README shows the release's version and components: rewrite it on the
+# release branch so that main never shows stale values.
+python3 ci/readme-versions.py
+if ! git diff --quiet -- README.md; then
+  git add README.md
+  git commit -q -m "docs(readme): versions of $version"
+fi
 
 git checkout -q -B main origin/main
 git merge -q --no-ff -m "Merge branch '$branch'" "$branch"
