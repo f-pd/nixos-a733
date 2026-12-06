@@ -11,6 +11,7 @@
   bc,
   dtc,
   python3,
+  which,
   ...
 }:
 let
@@ -31,6 +32,8 @@ stdenv.mkDerivation {
     flex
     bc
     dtc
+    # The bindings Makefile looks the dtschema tools up with which.
+    which
     (python3.withPackages (_: [ dtschema ]))
   ];
 
