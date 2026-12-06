@@ -49,8 +49,9 @@ stdenv.mkDerivation {
   installPhase = ''
     runHook preInstall
     mkdir -p $out
-    # Only the lines about our device tree.
-    grep -F 'sun60i-a733-orangepi-zero3w' check.log > $out/warnings.txt || true
+    # Only the warnings about our device tree, not the make progress line
+    # that names it.
+    grep -F 'sun60i-a733-orangepi-zero3w' check.log | grep -v '^  [A-Z]* ' > $out/warnings.txt || true
     cp check.log $out/full.log
     runHook postInstall
   '';
