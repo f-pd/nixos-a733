@@ -24,9 +24,7 @@ let
       throw "patches/index.json: ${entry.file} has no origin"
     else if !(builtins.pathExists path) then
       throw "patches/index.json: ${entry.layer}/${entry.file} does not exist"
-    else if
-      entry ? supersededIn && !(entry.supersededIn ? version && entry.supersededIn ? by)
-    then
+    else if entry ? supersededIn && !(entry.supersededIn ? version && entry.supersededIn ? by) then
       throw "patches/index.json: ${entry.file} has supersededIn without version or by"
     else
       entry // { inherit path; };
