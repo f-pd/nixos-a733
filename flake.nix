@@ -69,6 +69,7 @@
       packages.${system} = {
         kernel-source = pkgs.callPackage ./kernel/source.nix { };
         kernel = pkgs.callPackage ./kernel { };
+        dtbs-check = pkgs.callPackage ./kernel/dtbs-check.nix { };
         sd-image-generic = generic.system.build.sdImage;
 
         kernel-vendor = pkgs.callPackage ./vendor/kernel.nix { };
@@ -102,6 +103,13 @@
           tf-a = self.packages.${system}.tf-a;
           dramPayload = pkgs.callPackage ./bootloader/dram-payload.nix { zero = true; };
         };
+      };
+
+      # Release gates that need more than a build: CI runs them on every
+      # build of develop before promoting it to main.
+      checks.${system}.kernel-boot = import ./kernel/boot-test.nix {
+        inherit pkgs;
+        kernel = self.packages.${system}.kernel;
       };
 
       formatter.${system} = pkgs.nixfmt-tree;
