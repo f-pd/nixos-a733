@@ -4,7 +4,8 @@
 # seen. With ONCE=1 an open issue is left alone instead (for checks that run
 # every night on the same version). An empty version is an error in the
 # caller, not a version.
-# Usage: [ONCE=1] report-failure.sh <kernel-version> <run-url>
+# NOTES=<file> puts that file's Markdown in the body of a new issue.
+# Usage: [ONCE=1] [NOTES=<file>] report-failure.sh <kernel-version> <run-url>
 set -euo pipefail
 
 version=${1:?report-failure.sh: no kernel version given}
@@ -26,6 +27,14 @@ if [ -n "$number" ]; then
   exit 0
 fi
 
-gh issue create --title "$title" --body "The build failed: $run_url
-
-If the failure is in a base patch, it no longer applies and needs a rebase."
+body=$(mktemp)
+{
+  echo "The build failed: $run_url"
+  echo
+  if [ -n "${NOTES:-}" ] && [ -s "$NOTES" ]; then
+    cat "$NOTES"
+  else
+    echo "If the failure is in a base patch, it no longer applies and needs a rebase."
+  fi
+} > "$body"
+gh issue create --title "$title" --body-file "$body"

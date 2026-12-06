@@ -12,6 +12,8 @@
 #
 # Writes to $GITHUB_OUTPUT:
 #   changed=true|false  version=<pinned now>  blocked=<versions that failed>
+# and, for each blocked version, $NOTES_DIR/<version>.md with the failing
+# patch and the stable commits that may have taken its place.
 set -euo pipefail
 
 file=kernel/version.json
@@ -35,6 +37,10 @@ for v in "$latest" "$in_series"; do
   [[ " ${candidates[*]} " == *" $v "* ]] || candidates+=("$v")
 done
 
+# Logs and issue notes of the candidates, for the next workflow step.
+notes=${NOTES_DIR:-$(mktemp -d)}
+mkdir -p "$notes"
+
 blocked=()
 pinned=$current
 cp "$file" "$file.orig"
@@ -45,7 +51,7 @@ for v in "${candidates[@]}"; do
   jq --arg v "$v" --arg h "sha256:$hash" '.version = $v | .hash = $h' "$file.orig" > "$file"
 
   echo "::group::Patched source of Linux $v"
-  if nix build -L .#kernel-source --no-link; then
+  if nix build -L .#kernel-source --no-link 2>&1 | tee "$notes/$v.log"; then
     echo "::endgroup::"
     echo "Linux $v: the base patches apply"
     pinned=$v
@@ -55,6 +61,16 @@ for v in "${candidates[@]}"; do
   echo "Linux $v: the base patches do not apply, not pinned"
   blocked+=("$v")
   cp "$file.orig" "$file"
+
+  # Hint for the issue: which stable commit may have taken the patch's place.
+  failed=$(sed -n 's/.*a733: base patch \(.*\) neither applies.*/\1/p' "$notes/$v.log" | head -n1)
+  if [ -n "$failed" ]; then
+    {
+      echo "Base patch \`$failed\` neither applies nor is already in the tree."
+      echo
+      ci/find-superseding.py "patches/base/$failed" "$current" "$v" || echo "(no hint: the stable history could not be read)"
+    } > "$notes/$v.md"
+  fi
 done
 rm -f "$file.orig"
 
