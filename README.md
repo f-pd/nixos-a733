@@ -127,9 +127,13 @@ public key:  nixos-a733.cachix.org-1:rMgMVYYwVjmvg4b8FX59uavFlLCqP0YuR6O8NXgqcWY
 | `ci` | every push and pull request | evaluates the flake, checks formatting, runs the DRAM library against the reference scripts; builds no derivation |
 | `build` | push to `main` or `develop` touching the build, or by hand | builds the vendor image (kept as an artifact), the mainline firmware (layout checked; the SPL without the DRAM PHY firmware kept as an artifact) and, once base patches exist, the mainline kernel and image, on native ARM runners, pushing to Cachix except what holds firmware without a redistribution grant |
 | `release` | push to `main`, or by hand on `develop` | on `main`, publishes the version in `VERSION` as a GitHub Release, tag `v<VERSION>`, with the vendor SD image and its checksum, and skips versions already released; on `develop`, publishes a pre-release `v<next minor>-dev.<run>` to try on the board, never marked as latest |
-| `kernel-bump` | nightly and by hand | pins a new kernel.org stable release on `develop` and starts `build` |
+| `kernel-bump` | nightly and by hand | pins the newest kernel.org release on which the base patches apply (latest stable first, then the newest release of the series pinned now) on `develop`, opens an issue for releases they do not apply on, and starts `build` unless a build already covers the pin |
 
-A base patch that no longer applies fails the build and opens an issue. An
+A patch whose changes are already in the kernel (merged upstream, often as a
+stable backport) is detected before it is applied, left out, and listed in one
+standing issue so that the stack can drop it. A base patch that no longer
+applies fails the build and opens an issue for that kernel version (later
+failures on the same version comment on it; a green build closes it). An
 optional patch that no longer applies is left out, the build goes on, and an
 issue lists what was skipped.
 
