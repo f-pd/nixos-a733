@@ -76,6 +76,22 @@ jobs:
           VERSION: ${{ steps.source.outputs.version }}
         run: ci/report-skipped.sh source/.a733-optional-skipped "$VERSION"
 
+      - name: Report patches already upstream
+        if: github.ref_name == 'main' || github.ref_name == 'develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+        run: ci/report-upstreamed.sh source/.a733-upstreamed "$VERSION"
+
+      - name: List patches already upstream
+        run: |
+          if [ -s source/.a733-upstreamed ]; then
+            echo "Patches left out, their changes are already in Linux ${{ steps.source.outputs.version }}:"
+            cat source/.a733-upstreamed
+          else
+            echo "No patch is upstream yet"
+          fi
+
       - name: List skipped optional patches
         run: |
           if [ -s source/.a733-optional-skipped ]; then
