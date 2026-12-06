@@ -61,11 +61,14 @@ jobs:
           # Anything marked nopublish holds firmware without a redistribution grant.
           pushFilter: '(-source$|-source-[0-9][^/]*$|\.img(\.zst)?$|-nopublish)'
 
-      - name: Patch kernel source
+      # Read before anything can fail, so that a failure report names the
+      # kernel it failed on.
+      - name: Read kernel version
         id: source
-        run: |
-          nix build -L .#kernel-source -o source
-          echo "version=$(jq -r .version kernel/version.json)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(jq -r .version kernel/version.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Patch kernel source
+        run: nix build -L .#kernel-source -o source
 
       # Issues are for the branches that are meant to build: a branch in
       # progress reports in its own run.
@@ -120,6 +123,14 @@ jobs:
           VERSION: ${{ steps.source.outputs.version }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: ci/report-failure.sh "$VERSION" "$RUN_URL"
+
+      - name: Close failure issues of older builds
+        if: success() && (github.ref_name == 'main' || github.ref_name == 'develop')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: ci/report-success.sh "$VERSION" "$RUN_URL"
 
   # The mainline boot chain: BL31 and U-Boot with our DRAM init, one file for
   # the card. It links the PHY training firmware, which has no redistribution
