@@ -9,8 +9,12 @@ modules below from its own flake and builds its own image.
 
 > Status: the vendor variant (the manufacturer's kernel, boot chain, firmware
 > and drivers) builds and is published under Releases. The mainline variants
-> are not in yet: the A733 patches, the device tree and the open boot chain
-> are still to come.
+> build in CI and have not run on a board yet: the open boot chain (U-Boot
+> SPL with our own DRAM init, TF-A, U-Boot), and the latest stable Linux with a vendored
+> A733 patch stack and a device tree for the board written from its
+> schematic. See [docs/boot-chain-bases.md](docs/boot-chain-bases.md),
+> [docs/kernel-zero3w.md](docs/kernel-zero3w.md) and
+> [docs/bring-up.md](docs/bring-up.md).
 
 ## Builds
 
@@ -40,17 +44,24 @@ The manufacturer's kernel, boot chain, firmware and drivers: see [vendor/README.
 
 Latest LTS and latest stable kernel.org kernels with the A733 patches: not available yet.
 
+Firmware: `nix build .#firmware` gives `u-boot-sunxi-with-spl.bin`, to be written at 128 KiB
+of the card, and `sunxi-spl.bin` for FEL. It is built from source except for the training
+firmware of the DRAM PHY, which the build cuts out of the manufacturer's boot0: the result is
+for your own board and is not published. Untested on hardware.
+
 ## Layout
 
 | Path | What it holds |
 |------|---------------|
 | `kernel/` | `version.json` (pinned release), patched source, kernel build and config |
 | `patches/` | A733 patches in two layers, `base/` and `optional/`, listed in `index.json` |
-| `bootloader/` | boot0, TF-A and U-Boot, pinned in `sources.json` |
+| `bootloader/` | the mainline boot chain: TF-A and U-Boot pinned in `sources.json`, our patches for them in `patches/`, the DRAM init library in `dram/` |
 | `modules/` | `hardware.nix` (kernel, console, device tree), `sd-image.nix`, `boot-log.nix` and `welcome.nix` |
 | `images/` | the generic image configuration |
 | `vendor/` | the vendor variant: the manufacturer's kernel, U-Boot, firmware and drivers; their files are copied in `vendor/blobs/`, with their origin |
 | `ci/` | scripts used by the workflows |
+| `docs/` | `mainline-notes.md`: state of A733 support outside the vendor tree and how it maps onto `patches/` and `bootloader/`; `boot-chain-bases.md`: how the mainline firmware is put together; `bring-up.md`: the first session with the board; `dram-init-spec.md`: how the vendor DRAM init works; `zero3w-wiring.md`: how the Zero 3W is wired, per peripheral; `board/`: the manufacturer's schematics, drawings and manual |
+| `tools/` | `a733-bench.sh`, installed on the generic images as `a733-bench` |
 
 ## Flake outputs
 
@@ -58,13 +69,15 @@ Latest LTS and latest stable kernel.org kernels with the A733 patches: not avail
 |--------|-------------|
 | `packages.aarch64-linux.kernel` | latest stable kernel with the patches applied |
 | `packages.aarch64-linux.kernel-source` | patched source tree, with `.a733-optional-skipped` |
-| `packages.aarch64-linux.boot0` | boot0 extracted from the official image, hash checked (once pinned) |
-| `packages.aarch64-linux.tf-a`, `uboot` | boot chain built from source (once pinned) |
+| `packages.aarch64-linux.tf-a` | BL31, built from source |
+| `packages.aarch64-linux.firmware` (also `uboot`) | the mainline firmware: SPL with our DRAM init, BL31 and U-Boot in `u-boot-sunxi-with-spl.bin`; also `sunxi-spl.bin` for FEL and the SPL's ELF. Holds the DRAM PHY firmware: not for publishing |
+| `packages.aarch64-linux.dram-payload` | the DRAM PHY firmware, cut out of the manufacturer's boot0. Not for publishing |
+| `packages.aarch64-linux.spl-zero-payload` | the same build with zeros in place of that firmware: what CI uploads |
 | `packages.aarch64-linux.sd-image-generic` | minimal image: root login on the serial console, guided first login |
 | `packages.aarch64-linux.kernel-vendor`, `boot-vendor` | the manufacturer's 6.6 kernel and boot chain |
 | `packages.aarch64-linux.sd-image-vendor` | the minimal image on the manufacturer's kernel and boot chain |
 | `nixosModules.hardware` | kernel, console on `ttyS0` at 115200 baud, device tree, binary cache |
-| `nixosModules.sd-image` | SD image with boot0 and U-Boot written before the first partition |
+| `nixosModules.sd-image` | SD image with the boot chain written before the first partition |
 | `nixosModules.vendor` | `hardware.a733.vendor.enable`: switch to the manufacturer's kernel and boot chain |
 | `nixosModules.boot-log` | `hardware.a733.bootLog.enable`: boot logs on the FAT partition |
 | `nixosModules.welcome` | `hardware.a733.welcome.enable`: slogans, fastfetch, Tokyo Night, starship, comfort tools and aliases, guided first login |
@@ -111,12 +124,16 @@ public key:  nixos-a733.cachix.org-1:rMgMVYYwVjmvg4b8FX59uavFlLCqP0YuR6O8NXgqcWY
 
 | Workflow | When | What |
 |----------|------|------|
-| `ci` | every push and pull request | evaluates the flake, checks formatting, builds nothing |
-| `build` | push to `main` or `develop` touching the build, or by hand | builds the vendor image (kept as an artifact) and, once base patches exist, the mainline kernel and image, on native ARM runners, pushing to Cachix |
-| `release` | push to `main`, or by hand on `develop` | on `main`, publishes the version in `VERSION` as a GitHub Release, tag `v<VERSION>`, with the vendor SD image and its checksum, and skips versions already released; on `develop`, publishes a pre-release `v<next minor>-dev.<run>` to try on the board, never marked as latest |
-| `kernel-bump` | nightly and by hand | pins a new kernel.org stable release on `develop` and starts `build` |
+| `ci` | every push and pull request | evaluates the flake, checks formatting, runs the DRAM library against the reference scripts; builds no derivation |
+| `build` | push to `main` or `develop` touching the build, or by hand | builds the vendor image (kept as an artifact), the mainline firmware (layout checked; the SPL without the DRAM PHY firmware kept as an artifact) and the mainline kernel and image, runs `dtbs_check` on the board's device tree and boots NixOS on the kernel in QEMU, on native ARM runners, pushing to Cachix except what holds firmware without a redistribution grant. On `develop` it reports every step on a release candidate issue that mentions the owner (so it arrives by email) and, when every job passed, releases the commit it built to `main` with no human step (`ci/promote.sh`) |
+| `release` | push to `main`, started by `build` after an automatic release, or by hand on `develop` | on `main`, publishes the version in `VERSION` as a GitHub Release, tag `v<VERSION>`, with the vendor SD image and its checksum, and skips versions already released; on `develop`, publishes a pre-release `v<next minor>-dev.<run>` to try on the board, never marked as latest |
+| `kernel-bump` | nightly and by hand | pins the newest kernel.org release on which the base patches apply (latest stable first, then the newest release of the series pinned now) on `develop`, opens an issue for releases they do not apply on, and starts `build` unless a build already covers the pin |
 
-A base patch that no longer applies fails the build and opens an issue. An
+A patch whose changes are already in the kernel (merged upstream, often as a
+stable backport) is detected before it is applied, left out, and listed in one
+standing issue so that the stack can drop it. A base patch that no longer
+applies fails the build and opens an issue for that kernel version (later
+failures on the same version comment on it; a green build closes it). An
 optional patch that no longer applies is left out, the build goes on, and an
 issue lists what was skipped.
 
@@ -181,6 +198,11 @@ The first login:
   Tokyo Night preset; without, both stay plain text, as they always do on the
   HDMI console. To change the answer: `echo yes > /var/lib/a733-welcome/icons`
   (or `no`), then log in again.
+- Wi-Fi and Bluetooth are off: they share the antenna, and transmitting
+  without it can burn the radio's amplifiers. The board has no Ethernet, so
+  the welcome screen says so. Connect the antenna, log in on the serial console
+  or HDMI, run `radio on` and confirm, then `nmtui` to join a network. The
+  radio then stays on across reboots until `radio off`.
 - SSH starts once an account has a password, so not before the first login.
   Root cannot log in over SSH with a password; the main user can.
 - After every login, SSH included: the snowflake and the system in short
@@ -197,6 +219,22 @@ The first login:
 
 A host's own configuration can add lines to the versions with
 `hardware.a733.components` and to the drivers with `hardware.a733.drivers`.
+
+## Benchmark
+
+`a733-bench` runs the same measurements on any image and saves them to a
+text file: CPU and memory (`sysbench`), SD card (`fio`), the GPU through
+Vulkan and OpenCL (`vulkaninfo`, `clinfo`, `clpeak`), the video engine (H.264
+1080p encode with `omxh264videoenc`), the NPU (the manufacturer's sample
+network with `vpm_run`), temperatures before and after. A test whose tool or
+driver is missing says `skipped`. To compare with the manufacturer's Debian,
+copy `tools/a733-bench.sh` there and install its tools first (the list is at
+the top of the script).
+
+`btop` cannot show this GPU: it reads only NVIDIA, AMD, Intel and Apple GPUs.
+The PowerVR driver exposes its frequency through devfreq
+(`/sys/class/devfreq/*gpu*/cur_freq`) and its state in debugfs
+(`/sys/kernel/debug/pvr/`).
 
 ## Boot logs without a serial adapter
 
