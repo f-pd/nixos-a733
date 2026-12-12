@@ -7,8 +7,8 @@ Every version shown in README.md between the markers
 <!-- versions:start --> and <!-- versions:end --> (the Builds tables) and
 between <!-- download:start --> and <!-- download:end --> (the commands to
 write the latest image) is read from the repository: VERSION, flake.lock,
-kernel/version.json, patches/index.json, bootloader/sources.json and
-vendor/sources.json. Nothing in those blocks is edited by hand.
+kernel/version.json, patches/index.json, bootloader/sources.json,
+aic8800/sources.json and vendor/sources.json. Nothing in those blocks is edited by hand.
 
 Without arguments the blocks are rewritten in place. With --check nothing is
 written and the exit status is 1 when README.md is out of date.
@@ -109,6 +109,24 @@ def mainline():
                 branch(s["owner"], s["repo"], s["branch"]),
             )
         )
+    aic = load("aic8800/sources.json")
+    d, fw = aic["driver"], aic["firmware"]
+    rows.append(
+        (
+            "Wi-Fi/BT driver (AIC8800D80)",
+            f"{d['series']} @ {commit(d['owner'], d['repo'], d['rev'])} + "
+            f"{len(list((ROOT / 'aic8800' / 'patches').glob('*.patch')))} patches",
+            f"[`{d['owner']}/{d['repo']}`](https://github.com/{d['owner']}/{d['repo']}"
+            f"/tree/{d['rev']}/{d['path']}) `{d['path']}`",
+        )
+    )
+    rows.append(
+        (
+            "Wi-Fi/BT firmware (aic8800d80)",
+            f"[`{fw['tag']}`]({fw['url']}/-/tree/{fw['tag']}/aic/aic8800d80)",
+            f"[`linux-firmware`]({fw['url']}), `LICENSE.aic`",
+        )
+    )
     return table(rows)
 
 
