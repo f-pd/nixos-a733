@@ -64,7 +64,8 @@ model of its Cubie A7S tree.
 | Type-C power port | USB0 as a peripheral |
 | PCIe | one lane, reset on PD22, `PCIE_PWREN_H` (PD23) as the adapter's supply enable |
 | LED | PL7, heartbeat |
-| CPU and DSU frequency scaling | not in the stack. The patch that named DCDC5 (`vdd-cpul`, the six Cortex-A55 and the DSU) and DCDC3 (`vdd-cpub`, the two Cortex-A76) and used the SoC's operating point tables stopped the board about 15 s into its first boot from the card (2026-12-12): the last line was `sun60i-a733-dsu dsu: speed bin 5`, then nothing. With the DSU node removed and `cpufreq.off=1` the same boot reaches the login prompt. The patch is kept on branch `feature/cpu-power`; the cores run at the rate the boot firmware sets |
+| CPU frequency scaling | DCDC5 (`vdd-cpul`, the six Cortex-A55) and DCDC3 (`vdd-cpub`, the two Cortex-A76) are named, 800-1050 mV, and the cores use the SoC's operating point tables: on the board (speed bin 5) the A55 run 247-1794 MHz and the A76 247-2002 MHz, at 800-950 mV and 800-1000 mV under load (2026-12-12) |
+| DSU frequency scaling | off: the DSU has no operating points and stays at the 780 MHz the boot firmware sets. With the DSU driver a relock of its PLL parked on `pll-periph0-600m` stops the SoC, with no output; parked on the oscillator the relock runs, but at 910 MHz on 800 mV, the voltage the DSU table gives that point for bin 5, two cores locked up within seconds (2026-12-12). The voltages the DSU needs on this die are to be measured first |
 
 Left out, and why:
 
@@ -99,7 +100,7 @@ training firmware, so it is neither cached nor uploaded.
 1. Boot it (`docs/bring-up.md`, step 5) and correct the tree from what the board says.
 2. D1: confirm the stack.
 3. A second device tree patch in the optional layer: DisplayPort on the data port, GPU.
-4. CPU frequency scaling, once the PMIC's voltages are read back on the board.
+4. DSU frequency scaling: measure the voltage each DSU point needs on this die, and park the DSU on the oscillator during a relock.
 5. Wi-Fi: an out-of-tree AIC8800 driver as a NixOS module, and the SDIO and UART1 nodes.
 6. HDMI: no driver in the stack.
 7. The `lts` track (D1): nothing done.
