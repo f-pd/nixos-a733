@@ -57,7 +57,7 @@ model of its Cubie A7S tree.
 | Console | UART0 on PB9, PB10 |
 | Oscillator | 26 MHz |
 | BL31 | `reserved-memory`, `0x40000000`, 256 KiB, `no-map` |
-| microSD | `mmc0`, 4 bit, card detect on PF6 (low with a card), card supply from DCDC1; 3.3 V signalling only |
+| microSD | `mmc0`, 4 bit, card supply from DCDC1; 3.3 V signalling only. The card detect on PF6 (low with a card) never reports a card on the board (2026-12-12), so the slot is polled (`broken-cd`), as in U-Boot |
 | PMIC | AXP318W at `0x36` on `r_i2c0`, interrupt on NMI. Three outputs are named, always on, at the schematic's voltage: DCDC1 (3.3 V), DCDC8 (1.8 V), SWOUT2 (`VCC-IO`). Every other output is left as the boot chain set it |
 | Pin bank supplies | PB, PD, PE, PF from SWOUT2; PC, PG, PH, PJ, PK, PM from DCDC8; PL not named (it carries the PMIC's own bus) |
 | Type-C data port | FUSB302 at `0x22` on `r_i2c1` (PL12, PL13), interrupt PL9, VBUS switch on PL8; USB host on the DWC3 (`usb3`), its USB 2 PHY and the combo PHY with orientation switching |

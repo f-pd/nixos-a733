@@ -44,7 +44,7 @@ new file mode 100644
 index 000000000..3615f4af3
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,295 @@
 +// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
 +/*
 + * Orange Pi Zero 3W
@@ -159,14 +159,15 @@ index 000000000..3615f4af3
 +
 +/*
 + * microSD. The card supply VCC-CARD comes from DCDC1 through 1 Ohm, with
-+ * no switch. Card detect on PF6 is low with a card.
++ * no switch. Card detect on PF6 (low with a card) never reports a card to
++ * the kernel on the board, so the slot is polled, as U-Boot does.
 + *
 + * Kept at 3.3 V signalling: bank PF can run at 1.8 V from CLDO5, which the
 + * UHS modes need, but that is not described yet.
 + */
 +&mmc0 {
 +	vmmc-supply = <&reg_dcdc1>;
-+	cd-gpios = <&pio 5 6 GPIO_ACTIVE_LOW>; /* PF6 */
++	broken-cd;
 +	bus-width = <4>;
 +	no-sdio;
 +	status = "okay";
