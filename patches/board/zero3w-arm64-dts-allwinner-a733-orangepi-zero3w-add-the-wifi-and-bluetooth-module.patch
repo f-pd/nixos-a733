@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sat, 12 Dec 2026 15:51:29 +0000
+Subject: [PATCH 2/2] arm64: dts: allwinner: a733: orangepi-zero3w: Add the
+ Wi-Fi and Bluetooth module
+
+The board carries a Cdtech 20800D8 module with an AIC8800D80: Wi-Fi on
+SMHC1 (SDIO, 4 bits) and Bluetooth HCI on UART1. The wiring is the one
+of the manufacturer's device tree and schematic: WL_REG_ON on PM1,
+WL_HOST_WAKE on PM0, BT_RST_N on PM2, BT_WAKE on PM3, BT_HOST_WAKE on
+PM4, I/O on the 1.8 V of banks PG and PM (DCDC8), supply on VCC-3V3.
+
+Describe SMHC1 with WL_REG_ON as a fixed regulator for its vmmc, so the
+MMC core powers the chip and enumerates it, at 50 MHz high speed for a start.
+Keep the Bluetooth core out of reset and awake with two GPIO hogs: its
+low power mode would need a host driver for BT_WAKE and BT_HOST_WAKE,
+which mainline does not have. Enable UART1 with RTS and CTS.
+
+The drivers (aic8800_bsp, aic8800_fdrv) are out of tree; the in-band
+SDIO interrupt is used, not WL_HOST_WAKE.
+
+On the board: the module enumerates on SMHC1, wlan0 associates on
+5 GHz (HE), gets its address over DHCP and reaches the Internet.
+Bluetooth does not work yet: bluetoothctl finds no controller.
+---
+ .../allwinner/sun60i-a733-orangepi-zero3w.dts | 69 +++++++++++++++++++
+ 1 file changed, 69 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
+index 3c9e8b80c..d4921ef9b 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
+@@ -20,7 +20,9 @@ / {
+ 
+ 	aliases {
+ 		serial0 = &uart0;
++		serial1 = &uart1;
+ 		mmc0 = &mmc0;
++		mmc1 = &mmc1;
+ 	};
+ 
+ 	chosen {
+@@ -70,6 +72,24 @@ reg_pcie: regulator-pcie {
+ 		vin-supply = <&reg_vcc5v>;
+ 	};
+ 
++	/*
++	 * WL_REG_ON (PM1) of the Wi-Fi and Bluetooth module, as the supply
++	 * switch of SMHC1: low holds the Wi-Fi core in reset, and the MMC
++	 * core raises it before it scans the bus. Not an mmc-pwrseq-simple:
++	 * its single reset GPIO goes through reset-gpio, which takes two
++	 * GPIO cells only, and the A733 pins have three.
++	 */
++	reg_wifi: regulator-wifi {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc-wifi";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		gpio = <&r_pio 1 1 GPIO_ACTIVE_HIGH>; /* PM1 */
++		enable-active-high;
++		startup-delay-us = <200000>;
++		vin-supply = <&reg_dcdc1>;
++	};
++
+ 	/*
+ 	 * VBUS of the Type-C data port: switch U3 (SY6280) from VCC-5V, enabled
+ 	 * by TYPEC_EN (PL8).
+@@ -126,6 +146,25 @@ &mmc0 {
+ 	status = "okay";
+ };
+ 
++/*
++ * The Wi-Fi and Bluetooth module, a Cdtech 20800D8 with an AIC8800D80:
++ * Wi-Fi on SDIO, 4 bits, its I/O on the 1.8 V of bank PG (DCDC8), its
++ * supply on VCC-3V3. The chip enumerates at boot; its driver is out of
++ * tree and loaded on demand.
++ */
++&mmc1 {
++	vmmc-supply = <&reg_wifi>;
++	vqmmc-supply = <&reg_dcdc8>;
++	bus-width = <4>;
++	max-frequency = <50000000>;
++	non-removable;
++	cap-sdio-irq;
++	keep-power-in-suspend;
++	no-sd;
++	no-mmc;
++	status = "okay";
++};
++
+ /* Y1 is 26 MHz */
+ &osc {
+ 	clock-frequency = <26000000>;
+@@ -256,6 +295,25 @@ usbc_ss: endpoint {
+ &r_pio {
+ 	/* No vcc-pl-supply: see SWOUT2 */
+ 	vcc-pm-supply = <&reg_dcdc8>;
++
++	/*
++	 * Bluetooth core of the module: out of reset and awake. Its low
++	 * power mode is not used, so BT_WAKE (PM3) stays high and
++	 * BT_HOST_WAKE (PM4) is left alone.
++	 */
++	bt-rst-n-hog {
++		gpio-hog;
++		gpios = <1 2 GPIO_ACTIVE_HIGH>; /* PM2 */
++		output-high;
++		line-name = "bt-rst-n";
++	};
++
++	bt-wake-hog {
++		gpio-hog;
++		gpios = <1 3 GPIO_ACTIVE_HIGH>; /* PM3 */
++		output-high;
++		line-name = "bt-wake";
++	};
+ };
+ 
+ /* PB9 TX, PB10 RX, on pins 8 and 10 of the 40-pin header */
+@@ -265,6 +323,17 @@ &uart0 {
+ 	status = "okay";
+ };
+ 
++/*
++ * HCI of the Bluetooth core: H4 at 1.5 Mbaud with hardware flow control,
++ * attached from user space once the Wi-Fi driver has loaded its firmware.
++ */
++&uart1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart1_pg_pins>, <&uart1_rts_cts_pg_pins>;
++	uart-has-rtscts;
++	status = "okay";
++};
++
+ /* USB2 of the SoC, on the Type-C data port */
+ &usb3 {
+ 	dr_mode = "host";

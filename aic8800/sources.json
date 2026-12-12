@@ -1,0 +1,25 @@
+{
+  "comment": "AIC8800D80 Wi-Fi and Bluetooth for the mainline kernel: the GPL driver AIC Semiconductor submitted to linux-wireless (RFC v3, AIC8800D80 U02 on SDIO), as kept building by the Radxa Cubie A5E port, and the firmware AIC Semiconductor publishes in linux-firmware under LICENSE.aic.",
+  "driver": {
+    "owner": "tcmichals",
+    "repo": "cubie-a5e",
+    "rev": "c4a462f440769905c49ee48abb241afec39bbf7a",
+    "path": "aic8800-rfcv3",
+    "hash": "sha256-DckF780o4xXOJ4n+PMXq2so3+24hUFc3ZLX7ZYqf/R8=",
+    "series": "RFC v3",
+    "upstream": "https://lwn.net/Articles/1091168/"
+  },
+  "firmware": {
+    "url": "https://gitlab.com/kernel-firmware/linux-firmware",
+    "tag": "20261124",
+    "rev": "c46910a4cbd8332ac45205424c5383dfbcb99ac5",
+    "files": {
+      "aic/aic8800d80/fmacfw_8800d80_u02.bin": "sha256-6pFYOksABNjo5/swS0moXflGjdykL7UoQeN8e7gl3kI=",
+      "aic/aic8800d80/fw_adid_8800d80_u02.bin": "sha256-pSbL0C/NxJXwSfOta1kzywjNmEsWeQxxagYNWC/uGlY=",
+      "aic/aic8800d80/fw_patch_8800d80_u02.bin": "sha256-vj0T5c8a2xilfcgp2jT2v5RQrOXJK42bqjn1W6MQMY8=",
+      "aic/aic8800d80/fw_patch_table_8800d80_u02.bin": "sha256-b7koSz0da6iOFJWtznwtoCwMyM0N+Dpsojwvil8NikU=",
+      "aic/aic8800d80/aic_userconfig_8800d80.txt": "sha256-TazojsYsbGVlqE4iyJnGHWOfNAH6Nl43nOU3gtdP38w=",
+      "LICENSES/LICENSE.aic": "sha256-Mqv9wEdrLduZQtAbD755ilgdRhjIiTHVDY4OirFC9RM="
+    }
+  }
+}

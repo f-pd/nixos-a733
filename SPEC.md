@@ -137,7 +137,7 @@ Verified against disko `1dd30c2` (2026-11-10):
 | `ddr.bin` (DRAM init, AArch32) | `radxa-pkg/u-boot-dlan17`, pinned by sha256 | none, no redistribution grant | study material only: not in the built chain, never published |
 | `boot0_sdcard_orangepizero3w.fex` | `orangepi-xunlong/orangepi-build`, pinned by sha256 | none | same, except as the source of the DRAM PHY firmware below |
 | DRAM PHY training firmware (72 678 bytes of boot0) | cut out of boot0 at build time by documented offsets | none | built into the SPL locally; never in the tree, never in a cache, a release or a CI artifact |
-| AIC8800 firmware | vendor | to check | same until checked |
+| AIC8800D80 Wi-Fi and Bluetooth firmware | linux-firmware, tag pinned in `aic8800/sources.json`, by sha256 | `LICENSE.aic`: redistributable unchanged, images included | loaded by the open driver; may go in images and caches |
 
 - The project publishes the **recipe** (flake, patches, device tree). Users build their own firmware and image locally.
 - No released artifact contains a blob. A firmware-less root image may be published later.

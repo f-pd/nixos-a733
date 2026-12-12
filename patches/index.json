@@ -2642,6 +2642,18 @@
       "layer": "board",
       "origin": "this repository",
       "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Use the CPU operating points"
+    },
+    {
+      "file": "zero3w-arm64-dts-allwinner-a733-add-uart1.patch",
+      "layer": "board",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: Add UART1"
+    },
+    {
+      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-add-the-wifi-and-bluetooth-module.patch",
+      "layer": "board",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Add the Wi-Fi and Bluetooth module"
     }
   ]
 }
