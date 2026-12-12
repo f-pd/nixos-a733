@@ -36,9 +36,15 @@ The board must stay safe once installed, before any service of its own
 runs on it: updates from this repository's releases, with a rollback,
 and the firmware never updated on its own.
 
-## Wi-Fi and Bluetooth on the board
+## Bluetooth
 
-Test the AIC8800 support on the board before it goes to `develop`.
+Wi-Fi works on the board (2026-12-12: wlan0 associates on 5 GHz, Wi-Fi 6,
+DHCP, Internet). Bluetooth does not: after `radio on` an `hci0` appears,
+but `bluetoothctl` finds no controller.
+
+To do: check `a733-bluetooth` (btattach, H4 at 1.5 Mbaud on UART1), the
+firmware patch load over SDIO, the controller's address (an unconfigured
+controller is hidden from `bluetoothctl`) and the UART flow control.
 
 ## PCIe and NVMe
 

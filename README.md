@@ -8,11 +8,18 @@ This repository is generic: it holds no host configuration. A host imports the
 modules below from its own flake and builds its own image.
 
 > Status: the vendor variant (the manufacturer's kernel, boot chain, firmware
-> and drivers) builds and is published under Releases. The mainline variants
-> build in CI and have not run on a board yet: the open boot chain (U-Boot
-> SPL with our own DRAM init, TF-A, U-Boot), and the latest stable Linux with a vendored
-> A733 patch stack and a device tree for the board written from its
-> schematic. See [docs/boot-chain-bases.md](docs/boot-chain-bases.md),
+> and drivers) builds and is published under Releases. The mainline variant
+> runs on the Orange Pi Zero 3W: the open boot chain (U-Boot SPL with our own
+> DRAM init, TF-A, U-Boot) boots the latest stable Linux with a vendored A733
+> patch stack from the microSD card to the login prompt. On the board:
+>
+> - the CPU cores scale (DVFS); the DSU stays at 780 MHz;
+> - Wi-Fi works with the open AIC8800D80 driver (5 GHz, Wi-Fi 6, DHCP), with
+>   the chip's firmware from linux-firmware;
+> - Bluetooth does not work yet: the controller does not show up;
+> - PCIe/NVMe, card detect and automatic updates are open.
+>
+> See [TODO.md](TODO.md), [docs/boot-chain-bases.md](docs/boot-chain-bases.md),
 > [docs/kernel-zero3w.md](docs/kernel-zero3w.md) and
 > [docs/bring-up.md](docs/bring-up.md).
 
