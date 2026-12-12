@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sat, 12 Dec 2026 15:50:33 +0000
+Subject: [PATCH 3/3] wifi: aic: take the firmware from the linux-firmware
+ layout
+
+linux-firmware ships the AIC8800D80 files in aic/aic8800d80/, under
+LICENSE.aic: look for them there instead of in aic8800/.
+---
+ aic8800_bsp/aic_bsp_driver.h | 2 +-
+ aic8800_fdrv/rwnx_platform.h | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/aic8800_bsp/aic_bsp_driver.h b/aic8800_bsp/aic_bsp_driver.h
+index 16da7a2..7298b1d 100644
+--- a/aic8800_bsp/aic_bsp_driver.h
++++ b/aic8800_bsp/aic_bsp_driver.h
+@@ -8,7 +8,7 @@
+ #include <linux/module.h>
+ #include <linux/spinlock.h>
+ 
+-#define AIC8800_FW_DIR "aic8800/"
++#define AIC8800_FW_DIR "aic/aic8800d80/"
+ 
+ #define RWNX_80211_CMD_TIMEOUT_MS 6000
+ 
+diff --git a/aic8800_fdrv/rwnx_platform.h b/aic8800_fdrv/rwnx_platform.h
+index 2185164..eaf3136 100644
+--- a/aic8800_fdrv/rwnx_platform.h
++++ b/aic8800_fdrv/rwnx_platform.h
+@@ -5,7 +5,7 @@
+ #include "lmac_msg.h"
+ #include <linux/pci.h>
+ 
+-#define AIC8800_FW_DIR "aic8800/"
++#define AIC8800_FW_DIR "aic/aic8800d80/"
+ 
+ #define RWNX_CONFIG_FW_NAME        "rwnx_settings.ini"
+ #define RWNX_PHY_CONFIG_TRD_NAME   "rwnx_trident.ini"

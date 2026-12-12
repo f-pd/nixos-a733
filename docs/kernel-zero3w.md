@@ -71,7 +71,6 @@ Left out, and why:
 
 | Not described | Reason |
 |---|---|
-| Wi-Fi and Bluetooth (AIC8800D80 on SDIO and UART1) | no mainline driver; the stack has no node for the second MMC controller or UART1 either |
 | HDMI | the stack drives DisplayPort, not HDMI |
 | DisplayPort on the data port, GPU, audio, video engine | optional layer; they need a second, optional device tree patch on top of ours |
 | UHS modes of the card | need bank PF at 1.8 V from CLDO5; the stack has the pin states for it, the board side is not written |
@@ -101,6 +100,6 @@ training firmware, so it is neither cached nor uploaded.
 2. D1: confirm the stack.
 3. A second device tree patch in the optional layer: DisplayPort on the data port, GPU.
 4. DSU frequency scaling: measure the voltage each DSU point needs on this die, and park the DSU on the oscillator during a relock.
-5. Wi-Fi: an out-of-tree AIC8800 driver as a NixOS module, and the SDIO and UART1 nodes.
+5. Wi-Fi and Bluetooth: done in a second board patch (SMHC1 with WL_REG_ON as a fixed regulator for vmmc, UART1, Bluetooth GPIOs) and `aic8800/` with `modules/wireless.nix`; on the board Wi-Fi works (wlan0 associates, DHCP, Internet); Bluetooth does not yet (no controller in bluetoothctl).
 6. HDMI: no driver in the stack.
 7. The `lts` track (D1): nothing done.
