@@ -22,7 +22,7 @@ modules below from its own flake and builds its own image.
 [![build](https://img.shields.io/github/actions/workflow/status/f-pd/nixos-a733/build.yml?branch=develop&label=develop%20build)](https://github.com/f-pd/nixos-a733/actions/workflows/build.yml)
 
 <!-- versions:start -->
-nixos-a733 **0.4.2**. These tables are written by `ci/readme-versions.py`
+nixos-a733 **0.4.3**. These tables are written by `ci/readme-versions.py`
 from the files that pin each component, so they always match the branch they
 are on: on `main` the latest release, on
 [`develop`](https://github.com/f-pd/nixos-a733/blob/develop/README.md#builds) what the
@@ -36,7 +36,7 @@ Built in CI, not yet run on a board.
 |-----------|---------|--------|
 | NixOS (nixpkgs) | `nixos-unstable` of 2026-11-05 | [`f9a75f4`](https://github.com/NixOS/nixpkgs/commit/f9a75f41be3a74eab55d3a7679d34ad6cc0da977) |
 | Linux, latest stable | [7.3.8](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.8) | kernel.org, `kernel/version.json`, moved nightly by `kernel-bump` |
-| A733 patches | 244 base, 133 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
+| A733 patches | 242 base, 133 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
 | TF-A | [`f4c0b0d`](https://github.com/dlan17/trusted-firmware-a/commit/f4c0b0dba78a2d9916154c130979992caa3f3156) + 2 patches | [`dlan17/trusted-firmware-a`](https://github.com/dlan17/trusted-firmware-a/tree/A733) `A733` |
 | U-Boot | [`d79733d`](https://github.com/radxa/u-boot/commit/d79733d67cc54120a7897f7dba9cb84611acfb4c) + 5 patches | [`radxa/u-boot`](https://github.com/radxa/u-boot/tree/u-boot-dlan17) `u-boot-dlan17` |
 
@@ -158,8 +158,8 @@ Ready SD images are on the
 
 <!-- download:start -->
 ```
-sha256sum -c nixos-a733-vendor-v0.4.2.img.zst.sha256
-zstd -dc nixos-a733-vendor-v0.4.2.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-vendor-v0.4.3.img.zst.sha256
+zstd -dc nixos-a733-vendor-v0.4.3.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 <!-- download:end -->
 
