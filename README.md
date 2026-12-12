@@ -22,7 +22,7 @@ modules below from its own flake and builds its own image.
 [![build](https://img.shields.io/github/actions/workflow/status/f-pd/nixos-a733/build.yml?branch=develop&label=develop%20build)](https://github.com/f-pd/nixos-a733/actions/workflows/build.yml)
 
 <!-- versions:start -->
-nixos-a733 **0.4.4**. These tables are written by `ci/readme-versions.py`
+nixos-a733 **0.4.5**. These tables are written by `ci/readme-versions.py`
 from the files that pin each component, so they always match the branch they
 are on: on `main` the latest release, on
 [`develop`](https://github.com/f-pd/nixos-a733/blob/develop/README.md#builds) what the
@@ -39,6 +39,8 @@ Built in CI, not yet run on a board.
 | A733 patches | 242 base, 133 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
 | TF-A | [`f4c0b0d`](https://github.com/dlan17/trusted-firmware-a/commit/f4c0b0dba78a2d9916154c130979992caa3f3156) + 2 patches | [`dlan17/trusted-firmware-a`](https://github.com/dlan17/trusted-firmware-a/tree/A733) `A733` |
 | U-Boot | [`d79733d`](https://github.com/radxa/u-boot/commit/d79733d67cc54120a7897f7dba9cb84611acfb4c) + 5 patches | [`radxa/u-boot`](https://github.com/radxa/u-boot/tree/u-boot-dlan17) `u-boot-dlan17` |
+| Wi-Fi/BT driver (AIC8800D80) | RFC v3 @ [`c4a462f`](https://github.com/tcmichals/cubie-a5e/commit/c4a462f440769905c49ee48abb241afec39bbf7a) + 3 patches | [`tcmichals/cubie-a5e`](https://github.com/tcmichals/cubie-a5e/tree/c4a462f440769905c49ee48abb241afec39bbf7a/aic8800-rfcv3) `aic8800-rfcv3` |
+| Wi-Fi/BT firmware (aic8800d80) | [`20261124`](https://gitlab.com/kernel-firmware/linux-firmware/-/tree/20261124/aic/aic8800d80) | [`linux-firmware`](https://gitlab.com/kernel-firmware/linux-firmware), `LICENSE.aic` |
 
 ### Vendor
 
@@ -69,8 +71,9 @@ for your own board and is not published. Untested on hardware.
 | `kernel/` | `version.json` (pinned release), patched source, kernel build and config |
 | `patches/` | A733 patches in two layers, `base/` and `optional/`, listed in `index.json` |
 | `bootloader/` | the mainline boot chain: TF-A and U-Boot pinned in `sources.json`, our patches for them in `patches/`, the DRAM init library in `dram/` |
-| `modules/` | `hardware.nix` (kernel, console, device tree), `sd-image.nix`, `boot-log.nix` and `welcome.nix` |
+| `modules/` | `hardware.nix` (kernel, console, device tree), `wireless.nix` and `radio.nix` (Wi-Fi and Bluetooth, off until `radio on`), `sd-image.nix`, `boot-log.nix` and `welcome.nix` |
 | `images/` | the generic image configuration |
+| `aic8800/` | Wi-Fi and Bluetooth on the mainline kernel: the AIC8800D80 driver pinned in `sources.json` with our patches in `patches/`, and its firmware from linux-firmware |
 | `vendor/` | the vendor variant: the manufacturer's kernel, U-Boot, firmware and drivers; their files are copied in `vendor/blobs/`, with their origin |
 | `ci/` | scripts used by the workflows |
 | `docs/` | `mainline-notes.md`: state of A733 support outside the vendor tree and how it maps onto `patches/` and `bootloader/`; `boot-chain-bases.md`: how the mainline firmware is put together; `bring-up.md`: the first session with the board; `dram-init-spec.md`: how the vendor DRAM init works; `zero3w-wiring.md`: how the Zero 3W is wired, per peripheral; `board/`: the manufacturer's schematics, drawings and manual |
@@ -87,11 +90,13 @@ for your own board and is not published. Untested on hardware.
 | `packages.aarch64-linux.dram-payload` | the DRAM PHY firmware, cut out of the manufacturer's boot0. Not for publishing |
 | `packages.aarch64-linux.spl-zero-payload` | the same build with zeros in place of that firmware: what CI uploads |
 | `packages.aarch64-linux.sd-image-generic` | minimal image: root login on the serial console, guided first login |
+| `packages.aarch64-linux.aic8800`, `aic8800-firmware` | the AIC8800D80 Wi-Fi and Bluetooth driver, built against `kernel`, and its firmware |
 | `packages.aarch64-linux.kernel-vendor`, `boot-vendor` | the manufacturer's kernel and boot chain |
 | `packages.aarch64-linux.sd-image-vendor` | the minimal image on the manufacturer's kernel and boot chain |
 | `nixosModules.hardware` | kernel, console on `ttyS0` at 115200 baud, device tree, binary cache |
 | `nixosModules.sd-image` | SD image with the boot chain written before the first partition |
 | `nixosModules.vendor` | `hardware.a733.vendor.enable`: switch to the manufacturer's kernel and boot chain |
+| `nixosModules.wireless` | `hardware.a733.wifi.enable`, `hardware.a733.bluetooth.enable`: AIC8800D80 Wi-Fi and Bluetooth on the mainline kernel, turned on by `radio on` |
 | `nixosModules.boot-log` | `hardware.a733.bootLog.enable`: boot logs on the FAT partition |
 | `nixosModules.welcome` | `hardware.a733.welcome.enable`: slogans, fastfetch, Tokyo Night, starship, comfort tools and aliases, guided first login |
 | `nixosModules.default` | all of the above |
@@ -158,8 +163,8 @@ Ready SD images are on the
 
 <!-- download:start -->
 ```
-sha256sum -c nixos-a733-vendor-v0.4.4.img.zst.sha256
-zstd -dc nixos-a733-vendor-v0.4.4.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-vendor-v0.4.5.img.zst.sha256
+zstd -dc nixos-a733-vendor-v0.4.5.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 <!-- download:end -->
 

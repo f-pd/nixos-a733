@@ -1,0 +1,168 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sat, 12 Dec 2026 15:50:33 +0000
+Subject: [PATCH 1/3] wifi: aic: build against Linux 7.3
+
+Linux 7.3 changed three cfg80211 interfaces the driver uses:
+
+- remain_on_channel and mgmt_tx receive the cookie from cfg80211
+  instead of returning one. Keep it and report it back: on ready and
+  expiry of the remain-on-channel, and in the TX status of the
+  management frame, kept in the software TX header.
+- cfg80211_probe_status takes the link ID, -1 without MLO.
+
+The remain-on-channel the driver starts itself for an off-channel
+management frame keeps its own counter, so it no longer overwrites the
+cookie of the frame.
+
+Built against 7.3.8 with the A733 patches; not run on hardware.
+---
+ aic8800_fdrv/rwnx_main.c | 52 ++++++++++++++++++++++++++++++++++++----
+ aic8800_fdrv/rwnx_tx.c   |  5 +++-
+ aic8800_fdrv/rwnx_tx.h   |  1 +
+ 3 files changed, 53 insertions(+), 5 deletions(-)
+
+diff --git a/aic8800_fdrv/rwnx_main.c b/aic8800_fdrv/rwnx_main.c
+index d9a24bd..a70c032 100644
+--- a/aic8800_fdrv/rwnx_main.c
++++ b/aic8800_fdrv/rwnx_main.c
+@@ -2807,7 +2807,15 @@ void apm_probe_sta_work_process(struct work_struct *work)
+ 
+ 	AICWFDBG(LOGDEBUG, "AICWF sta %pM found = %d\n", mac, found);
+ 	if (found)
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
++		cfg80211_probe_status(rwnx_vif->ndev, mac,
++				      (u64)rwnx_vif->sta_probe.probe_id, -1,
++				      true, 0, false, GFP_ATOMIC);
++	else
++		cfg80211_probe_status(rwnx_vif->ndev, mac,
++				      (u64)rwnx_vif->sta_probe.probe_id, -1,
++				      false, 0, false, GFP_ATOMIC);
++#elif LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0)
+ 		cfg80211_probe_status(rwnx_vif->ndev, mac,
+ 				      (u64)rwnx_vif->sta_probe.probe_id,
+ 				      true, 0, false, GFP_ATOMIC);
+@@ -3434,7 +3442,15 @@ static int rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy,
+ 	/* If no error, keep all the information for handling of end of procedure */
+ 	if (error == 0) {
+ 		/* Set the cookie value */
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
++		/* cfg80211 assigns the cookie of its own requests */
++		if (!mgmt_roc_flag)
++			rwnx_hw->roc_cookie_cnt = *cookie;
++		else
++			*cookie = (u64)(rwnx_hw->roc_cookie_cnt);
++#else
+ 		*cookie = (u64)(rwnx_hw->roc_cookie_cnt);
++#endif
+ 		if (roc_cfm.status) {
+ 			// failed to roc
+ 			rwnx_hw->roc_elem = NULL;
+@@ -3452,7 +3468,17 @@ static int rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy,
+ 	return error;
+ }
+ 
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 5, 0)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
++static int rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy,
++					   struct wireless_dev *wdev,
++					   struct ieee80211_channel *chan,
++					   unsigned int duration, u64 cookie,
++					   const u8 *rx_addr)
++{
++	return rwnx_cfg80211_remain_on_channel_(wiphy, wdev, chan,
++						duration, &cookie, false);
++}
++#elif LINUX_VERSION_CODE >= KERNEL_VERSION(6, 5, 0)
+ static int rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy,
+ 					   struct wireless_dev *wdev,
+ 					   struct ieee80211_channel *chan,
+@@ -3610,9 +3636,27 @@ static int rwnx_cfg80211_get_channel(struct wiphy *wiphy,
+  * @mgmt_tx: Transmit a management frame.
+  */
+ 
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
++static int rwnx_cfg80211_mgmt_tx_(struct wiphy *wiphy, struct wireless_dev *wdev,
++				  struct cfg80211_mgmt_tx_params *params,
++				  u64 *cookie);
++
++/* cfg80211 assigns the cookie; it is reported back in the TX status */
++static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
++				 struct cfg80211_mgmt_tx_params *params,
++				 u64 cookie)
++{
++	return rwnx_cfg80211_mgmt_tx_(wiphy, wdev, params, &cookie);
++}
++
++static int rwnx_cfg80211_mgmt_tx_(struct wiphy *wiphy, struct wireless_dev *wdev,
++				  struct cfg80211_mgmt_tx_params *params,
++				  u64 *cookie)
++#else
+ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 				 struct cfg80211_mgmt_tx_params *params,
+ 				 u64 *cookie)
++#endif
+ {
+ 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+ 	struct rwnx_vif *rwnx_vif =
+@@ -3679,14 +3723,14 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 			return -EINVAL;
+ 		}
+ 	} else {
+-		u64 cookie;
++		u64 roc_cookie;
+ 		int error;
+ 
+ 		AICWFDBG(LOGDEBUG, "AICWF mgmt rx remain on chan\n");
+ 
+ 		/* Start a ROC procedure for 30ms */
+ 		error = rwnx_cfg80211_remain_on_channel_(wiphy, wdev, channel, 30,
+-							 &cookie, true);
++							 &roc_cookie, true);
+ 		if (error) {
+ 			AICWFDBG(LOGDEBUG, "AICWF mgmt rx chan err\n");
+ 			return error;
+diff --git a/aic8800_fdrv/rwnx_tx.c b/aic8800_fdrv/rwnx_tx.c
+index 2534c08..967d748 100644
+--- a/aic8800_fdrv/rwnx_tx.c
++++ b/aic8800_fdrv/rwnx_tx.c
+@@ -1407,7 +1407,9 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
+ 	if (!skb)
+ 		return -ENOMEM;
+ 
++#if LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0)
+ 	*cookie = (unsigned long)skb;
++#endif
+ 
+ 	/*
+ 	 * Move skb->data pointer in order to reserve room for rwnx_txhdr
+@@ -1463,6 +1465,7 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
+ 	sw_txhdr->skb = skb;
+ 	sw_txhdr->headroom = headroom;
+ 	sw_txhdr->map_len = skb->len - offsetof(struct rwnx_txhdr, hw_hdr);
++	sw_txhdr->mgmt_cookie = *cookie;
+ #ifdef CONFIG_RWNX_AMSDUS_TX
+ 	sw_txhdr->amsdu.len = 0;
+ 	sw_txhdr->amsdu.nb = 0;
+@@ -1563,7 +1566,7 @@ int rwnx_txdatacfm(void *pthis, void *host_id)
+ 			       rwnx_txst.acknowledged);
+ #endif
+ 		/* Confirm transmission to CFG80211 */
+-		cfg80211_mgmt_tx_status(&sw_txhdr->rwnx_vif->wdev, (unsigned long)skb,
++		cfg80211_mgmt_tx_status(&sw_txhdr->rwnx_vif->wdev, sw_txhdr->mgmt_cookie,
+ 					(skb->data + sw_txhdr->headroom),
+ 					sw_txhdr->frame_len, rwnx_txst.acknowledged,
+ 					GFP_ATOMIC);
+diff --git a/aic8800_fdrv/rwnx_tx.h b/aic8800_fdrv/rwnx_tx.h
+index d61b55b..c64d504 100644
+--- a/aic8800_fdrv/rwnx_tx.h
++++ b/aic8800_fdrv/rwnx_tx.h
+@@ -121,6 +121,7 @@ struct rwnx_sw_txhdr {
+ #endif
+ 	u32 need_cfm;
+ 	struct sk_buff *skb;
++	u64 mgmt_cookie;
+ 
+ 	size_t map_len;
+ 	dma_addr_t dma_addr;

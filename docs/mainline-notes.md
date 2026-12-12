@@ -16,7 +16,7 @@ the repositories on that date. Nothing here was run on the board.
 | `bootloader/sources.json` `u-boot` | null | not in upstream U-Boot; two trees |
 | `bootloader/sources.json` `boot0` | null | see "Boot chain": boot0 does not load a raw `u-boot-sunxi-with-spl.bin` |
 | Zero 3W device tree, mainline bindings | does not exist anywhere | to be written from the vendor device tree |
-| AIC8800 Wi-Fi on a mainline kernel | no in-tree driver | out-of-tree module |
+| AIC8800 Wi-Fi on a mainline kernel | no in-tree driver; AIC Semiconductor's RFC on linux-wireless (GPL), firmware in linux-firmware under `LICENSE.aic` | out-of-tree module, `aic8800/` |
 
 ## Upstream status
 

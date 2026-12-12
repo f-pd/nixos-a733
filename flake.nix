@@ -30,6 +30,8 @@
         hardware = ./modules/hardware.nix;
         sd-image = ./modules/sd-image.nix;
         vendor = ./modules/vendor.nix;
+        radio = ./modules/radio.nix;
+        wireless = ./modules/wireless.nix;
         boot-log = ./modules/boot-log.nix;
         welcome = ./modules/welcome.nix;
         default = {
@@ -37,6 +39,7 @@
             self.nixosModules.hardware
             self.nixosModules.sd-image
             self.nixosModules.vendor
+            self.nixosModules.wireless
             self.nixosModules.boot-log
             self.nixosModules.welcome
           ];
@@ -72,6 +75,12 @@
         dtbs = pkgs.callPackage ./kernel/dtbs.nix { src = pkgs.callPackage ./kernel/source.nix { }; };
         dtbs-check = pkgs.callPackage ./kernel/dtbs-check.nix { };
         sd-image-generic = generic.system.build.sdImage;
+        # Wi-Fi and Bluetooth on the mainline kernel: the AIC8800D80 driver
+        # built against the kernel above, and its firmware.
+        aic8800 =
+          (pkgs.linuxPackagesFor self.packages.${system}.kernel).callPackage ./aic8800/driver.nix
+            { };
+        aic8800-firmware = pkgs.callPackage ./aic8800/firmware.nix { };
 
         kernel-vendor = pkgs.callPackage ./vendor/kernel.nix { };
         boot-vendor = pkgs.callPackage ./vendor/boot-package.nix { };

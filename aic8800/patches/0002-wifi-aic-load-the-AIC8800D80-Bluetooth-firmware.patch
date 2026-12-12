@@ -1,0 +1,125 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sat, 12 Dec 2026 15:50:33 +0000
+Subject: [PATCH 2/3] wifi: aic: load the AIC8800D80 Bluetooth firmware
+
+The Bluetooth core of the AIC8800D80 takes its ROM patch over SDIO,
+before the Wi-Fi firmware starts; HCI then runs as plain H4 on the
+UART, at 1.5 Mbaud with flow control. The reduced driver kept the
+loader (aicbt_init) but no longer calls it, and the D80 has no patch
+information callback.
+
+Give the D80 U02 its Bluetooth files (fw_adid, fw_patch,
+fw_patch_table), the patch addresses of the manufacturer's driver, and
+call aicbt_init before the Wi-Fi firmware. A failure there is logged
+and Wi-Fi goes on. bt_enable=0 leaves Bluetooth off.
+
+The Bluetooth low power mode is turned off: it needs the host to drive
+BT_WAKE and answer HOST_WAKE, which nothing does here.
+---
+ aic8800_bsp/aic_bsp_driver.c   |  6 +++++-
+ aic8800_bsp/aic_bsp_main.c     |  6 ++++++
+ aic8800_bsp/aic_chip_8800d80.c | 28 +++++++++++++++++++++++++++-
+ 3 files changed, 38 insertions(+), 2 deletions(-)
+
+diff --git a/aic8800_bsp/aic_bsp_driver.c b/aic8800_bsp/aic_bsp_driver.c
+index 6f32f89..b5f88a8 100644
+--- a/aic8800_bsp/aic_bsp_driver.c
++++ b/aic8800_bsp/aic_bsp_driver.c
+@@ -1224,7 +1224,7 @@ static struct aicbt_info_t aicbt_info[] = {
+ 		.btport = AICBT_BTPORT_DEFAULT,
+ 		.uart_baud = AICBT_UART_BAUD_DEFAULT,
+ 		.uart_flowctrl = AICBT_UART_FC_DEFAULT,
+-		.lpm_enable = AICBT_LPM_ENABLE_DEFAULT,
++		.lpm_enable = 0,
+ 		.txpwr_lvl = AICBT_TXPWR_LVL_DEFAULT_8800d80,
+ 	} // PRODUCT_ID_AIC8800D80
+ };
+@@ -1544,6 +1544,10 @@ int aicbsp_driver_fw_init(struct aic_sdio_dev *sdiodev)
+ 	AICWFDBG(LOGINFO, "aicbsp: %s, chip rev: %d\n", __func__,
+ 		 aicbsp_info.chip_rev);
+ 
++	/* A Bluetooth failure leaves Wi-Fi working */
++	if (btenable && aicbt_init(sdiodev))
++		pr_warn("aicbsp: bluetooth firmware load failed, wifi only\n");
++
+ 	ret = aicwifi_init(sdiodev);
+ 	if (ret)
+ 		return ret;
+diff --git a/aic8800_bsp/aic_bsp_main.c b/aic8800_bsp/aic_bsp_main.c
+index f753f12..bd82064 100644
+--- a/aic8800_bsp/aic_bsp_main.c
++++ b/aic8800_bsp/aic_bsp_main.c
+@@ -36,6 +36,9 @@ static struct platform_device *aicbsp_pdev;
+ const struct aicbsp_firmware fw_8800d80_u02[AICBSP_CPMODE_MAX] = {
+ 	[AICBSP_CPMODE_WORK] = {
+ 		.desc = "normal work mode(8800d80 sdio u02)",
++		.bt_adid = "fw_adid_8800d80_u02.bin",
++		.bt_patch = "fw_patch_8800d80_u02.bin",
++		.bt_table = "fw_patch_table_8800d80_u02.bin",
+ 		.wl_fw = "fmacfw_8800d80_u02.bin",
+ 	},
+ };
+@@ -304,6 +307,9 @@ module_init(aicbsp_init);
+ module_exit(aicbsp_exit);
+ 
+ MODULE_FIRMWARE(AIC8800_FW_DIR "fmacfw_8800d80_u02.bin");
++MODULE_FIRMWARE(AIC8800_FW_DIR "fw_adid_8800d80_u02.bin");
++MODULE_FIRMWARE(AIC8800_FW_DIR "fw_patch_8800d80_u02.bin");
++MODULE_FIRMWARE(AIC8800_FW_DIR "fw_patch_table_8800d80_u02.bin");
+ 
+ MODULE_DESCRIPTION(DRV_DESCRIPTION);
+ MODULE_AUTHOR(DRV_COPYRIGHT " " DRV_AUTHOR);
+diff --git a/aic8800_bsp/aic_chip_8800d80.c b/aic8800_bsp/aic_chip_8800d80.c
+index 0d3240d..3b8eeb5 100644
+--- a/aic8800_bsp/aic_chip_8800d80.c
++++ b/aic8800_bsp/aic_chip_8800d80.c
+@@ -52,6 +52,31 @@ static int aic8800d80_wifi_init(struct aic_sdio_dev *sdiodev, int testmode)
+ 	return 0;
+ }
+ 
++/*
++ * Bluetooth runs from the same SDIO function: its ROM patch and analog
++ * die ID table are written into the chip before the Wi-Fi firmware
++ * starts. HCI traffic then goes over the UART, as plain H4.
++ */
++static bool bt_enable = true;
++module_param(bt_enable, bool, 0444);
++MODULE_PARM_DESC(bt_enable, "Load the Bluetooth firmware of the AIC8800D80");
++
++static int aic8800d80_set_patch_info(struct aic_sdio_dev *sdiodev,
++				     struct aicbt_patch_info_t *patch_info,
++				     struct aicbsp_info_t *aicbsp_info,
++				     struct aicbt_patch_table *head)
++{
++	patch_info->addr_adid = FW_RAM_ADID_BASE_ADDR_8800D80_U02;
++	patch_info->addr_patch = FW_RAM_PATCH_BASE_ADDR_8800D80_U02;
++	aicbt_patch_info_unpack(patch_info, head);
++	if (patch_info->info_len == 0) {
++		pr_err("aicbsp: no patch information in the bt patch table\n");
++		return -EINVAL;
++	}
++
++	return 0;
++}
++
+ static int aic8800d80_driver_fw_init(struct aic_sdio_dev *sdiodev, u32 *btenable,
+ 				     struct aicbsp_info_t *aicbsp_info,
+ 				     const struct aicbsp_firmware **aicbsp_firmware_list)
+@@ -83,7 +108,7 @@ static int aic8800d80_driver_fw_init(struct aic_sdio_dev *sdiodev, u32 *btenable
+ 		return -ENODEV;
+ 	}
+ 
+-	*btenable = 0;
++	*btenable = bt_enable;
+ 	*aicbsp_firmware_list = fw_8800d80_u02;
+ 	if (aicbsp_system_config_8800d80(sdiodev))
+ 		return -1;
+@@ -106,6 +131,7 @@ const struct aic_chip_ops aic_chip_aic8800d80_ops = {
+ 	.use_func2					= false,
+ 	.sdio_clock					= FEATURE_SDIO_CLOCK_V3,
+ 	.wifi_init					= aic8800d80_wifi_init,
++	.set_patch_info				= aic8800d80_set_patch_info,
+ 	.driver_fw_init				= aic8800d80_driver_fw_init,
+ 
+ };
