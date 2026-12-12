@@ -17,7 +17,7 @@ device tree is rewritten for its bindings; nothing else depends on the choice.
 | Kernel | the release in `kernel/version.json`, moved by `kernel-bump` (the current one is in the README's Builds table); the stack is written for 7.3.7 |
 | Stack | `DockSeed/a7s-linux-mainline` @ `4f20394e5489` (release `v7.3.7-R1`), 375 patches, GPL-2.0-only, tested by its author on the Radxa Cubie A7S only |
 | Vendored as | `patches/base/` (242) and `patches/optional/` (133), unchanged, with their authors' trailers; `patches/index.json` names the origin of each |
-| Ours | three patches at the end of the base layer: the board's compatible, `sun60i-a733-orangepi-zero3w.dts`, and the CPU and DSU operating points for it |
+| Ours | two patches at the end of the base layer: the board's compatible and `sun60i-a733-orangepi-zero3w.dts` |
 
 `SPEC.md` D7 keeps third-party *boot chain* patches out of the tree. For the kernel, section 6
 of the same document says patch stacks are vendored, and that is what this is.
@@ -64,7 +64,7 @@ model of its Cubie A7S tree.
 | Type-C power port | USB0 as a peripheral |
 | PCIe | one lane, reset on PD22, `PCIE_PWREN_H` (PD23) as the adapter's supply enable |
 | LED | PL7, heartbeat |
-| CPU and DSU frequency scaling | a third patch: DCDC5 (`vdd-cpul`, the six Cortex-A55 and the DSU) and DCDC3 (`vdd-cpub`, the two Cortex-A76), 800 to 1050 mV, with the SoC's operating point tables. Not run on the board yet: the first boot with it changes core voltages |
+| CPU and DSU frequency scaling | not in the stack. The patch that named DCDC5 (`vdd-cpul`, the six Cortex-A55 and the DSU) and DCDC3 (`vdd-cpub`, the two Cortex-A76) and used the SoC's operating point tables stopped the board about 15 s into its first boot from the card (2026-12-12): the last line was `sun60i-a733-dsu dsu: speed bin 5`, then nothing. With the DSU node removed and `cpufreq.off=1` the same boot reaches the login prompt. The patch is kept on branch `feature/cpu-power`; the cores run at the rate the boot firmware sets |
 
 Left out, and why:
 
