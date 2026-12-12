@@ -1,0 +1,58 @@
+# Device trees of the boards, built from the kernel source plus the board
+# layer of patches/ (patches/README.md). Kept out of the kernel derivation:
+# a change to a board's device tree rebuilds this, not the kernel.
+#
+# src is the source of the kernel that boots with these trees (by default
+# the one of kernel/), so includes and bindings always match that kernel.
+{
+  lib,
+  stdenv,
+  callPackage,
+  bison,
+  flex,
+  bc,
+  dtc,
+  src ? callPackage ./source.nix { },
+}:
+let
+  patches = import ../patches { inherit lib; };
+  dtbs = [ "allwinner/sun60i-a733-orangepi-zero3w.dtb" ];
+in
+stdenv.mkDerivation {
+  pname = "a733-dtbs";
+  version = src.version or "0";
+  inherit src;
+
+  patches = map (p: p.path) patches.board;
+
+  nativeBuildInputs = [
+    bison
+    flex
+    bc
+    dtc
+  ];
+
+  dontConfigure = true;
+
+  buildPhase = ''
+    runHook preBuild
+    make ARCH=arm64 defconfig
+    make ARCH=arm64 -j$NIX_BUILD_CORES ${lib.concatStringsSep " " dtbs}
+    runHook postBuild
+  '';
+
+  installPhase = ''
+    runHook preInstall
+    ${lib.concatMapStrings (d: ''
+      install -Dm444 arch/arm64/boot/dts/${d} $out/${d}
+    '') dtbs}
+    runHook postInstall
+  '';
+
+  dontFixup = true;
+
+  meta = {
+    description = "Device trees of the A733 boards";
+    platforms = lib.platforms.linux;
+  };
+}

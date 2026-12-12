@@ -14,10 +14,10 @@ device tree is rewritten for its bindings; nothing else depends on the choice.
 
 | Item | Value |
 |---|---|
-| Kernel | the release in `kernel/version.json`, moved by `kernel-bump` (7.3.8 on 2026-12-06); the stack is written for 7.3.7 |
+| Kernel | the release in `kernel/version.json`, moved by `kernel-bump` (the current one is in the README's Builds table); the stack is written for 7.3.7 |
 | Stack | `DockSeed/a7s-linux-mainline` @ `4f20394e5489` (release `v7.3.7-R1`), 375 patches, GPL-2.0-only, tested by its author on the Radxa Cubie A7S only |
 | Vendored as | `patches/base/` (242) and `patches/optional/` (133), unchanged, with their authors' trailers; `patches/index.json` names the origin of each |
-| Ours | three patches at the end of the base layer: the board's compatible, `sun60i-a733-orangepi-zero3w.dts`, and the CPU and DSU operating points for it |
+| Ours | two patches in the board layer (`patches/board/`): the board's compatible and `sun60i-a733-orangepi-zero3w.dts`. They are applied only to build the device tree (`kernel/dtbs.nix`, flake output `dtbs`), not to the kernel source, so a change to the board's device tree does not rebuild the kernel |
 
 `SPEC.md` D7 keeps third-party *boot chain* patches out of the tree. For the kernel, section 6
 of the same document says patch stacks are vendored, and that is what this is.
@@ -32,7 +32,7 @@ on top of those and need the context they leave (the crypto engine, the Cubie's 
 ADC, the header pin groups, a second set of bank supplies). With that split all 375 apply to
 7.3.7 and 7.3.8 in layer order; `import-stack.py --check <kernel tree>` repeats the test.
 
-Our device tree is in the base layer, so it only refers to nodes the base layer provides.
+Our device tree is in the board layer, applied on top of the base and optional layers when the device tree is built; it only refers to nodes the base layer provides.
 That is why it has no HDMI, GPU or ADC yet.
 
 ### Refreshing the stack
@@ -57,14 +57,14 @@ model of its Cubie A7S tree.
 | Console | UART0 on PB9, PB10 |
 | Oscillator | 26 MHz |
 | BL31 | `reserved-memory`, `0x40000000`, 256 KiB, `no-map` |
-| microSD | `mmc0`, 4 bit, card detect on PF6 (low with a card), card supply from DCDC1; 3.3 V signalling only |
+| microSD | `mmc0`, 4 bit, card supply from DCDC1; 3.3 V signalling only. The card detect on PF6 (low with a card) never reports a card on the board (2026-12-12), so the slot is polled (`broken-cd`), as in U-Boot |
 | PMIC | AXP318W at `0x36` on `r_i2c0`, interrupt on NMI. Three outputs are named, always on, at the schematic's voltage: DCDC1 (3.3 V), DCDC8 (1.8 V), SWOUT2 (`VCC-IO`). Every other output is left as the boot chain set it |
 | Pin bank supplies | PB, PD, PE, PF from SWOUT2; PC, PG, PH, PJ, PK, PM from DCDC8; PL not named (it carries the PMIC's own bus) |
 | Type-C data port | FUSB302 at `0x22` on `r_i2c1` (PL12, PL13), interrupt PL9, VBUS switch on PL8; USB host on the DWC3 (`usb3`), its USB 2 PHY and the combo PHY with orientation switching |
 | Type-C power port | USB0 as a peripheral |
 | PCIe | one lane, reset on PD22, `PCIE_PWREN_H` (PD23) as the adapter's supply enable |
 | LED | PL7, heartbeat |
-| CPU and DSU frequency scaling | a third patch: DCDC5 (`vdd-cpul`, the six Cortex-A55 and the DSU) and DCDC3 (`vdd-cpub`, the two Cortex-A76), 800 to 1050 mV, with the SoC's operating point tables. Not run on the board yet: the first boot with it changes core voltages |
+| CPU and DSU frequency scaling | not in the stack. The patch that named DCDC5 (`vdd-cpul`, the six Cortex-A55 and the DSU) and DCDC3 (`vdd-cpub`, the two Cortex-A76) and used the SoC's operating point tables stopped the board about 15 s into its first boot from the card (2026-12-12): the last line was `sun60i-a733-dsu dsu: speed bin 5`, then nothing. With the DSU node removed and `cpufreq.off=1` the same boot reaches the login prompt. The patch is kept on branch `feature/cpu-power`; the cores run at the rate the boot firmware sets |
 
 Left out, and why:
 
