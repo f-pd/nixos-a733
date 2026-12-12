@@ -135,8 +135,10 @@ jobs:
       - name: Build kernel
         run: nix build -L .#kernel -o result-kernel
 
-      - name: Check the board device tree
-        run: ls -l result-kernel/dtbs/allwinner/sun60i-a733-orangepi-zero3w.dtb
+      - name: Build the board device tree
+        run: |
+          nix build -L .#dtbs -o result-dtbs
+          ls -l result-dtbs/allwinner/sun60i-a733-orangepi-zero3w.dtb
 
       # The board's device tree against the bindings of the patched tree.
       # Reported, not a gate: the vendored stack has warnings of its own.

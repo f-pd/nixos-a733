@@ -17,7 +17,7 @@ device tree is rewritten for its bindings; nothing else depends on the choice.
 | Kernel | the release in `kernel/version.json`, moved by `kernel-bump` (the current one is in the README's Builds table); the stack is written for 7.3.7 |
 | Stack | `DockSeed/a7s-linux-mainline` @ `4f20394e5489` (release `v7.3.7-R1`), 375 patches, GPL-2.0-only, tested by its author on the Radxa Cubie A7S only |
 | Vendored as | `patches/base/` (242) and `patches/optional/` (133), unchanged, with their authors' trailers; `patches/index.json` names the origin of each |
-| Ours | two patches at the end of the base layer: the board's compatible and `sun60i-a733-orangepi-zero3w.dts` |
+| Ours | two patches in the board layer (`patches/board/`): the board's compatible and `sun60i-a733-orangepi-zero3w.dts`. They are applied only to build the device tree (`kernel/dtbs.nix`, flake output `dtbs`), not to the kernel source, so a change to the board's device tree does not rebuild the kernel |
 
 `SPEC.md` D7 keeps third-party *boot chain* patches out of the tree. For the kernel, section 6
 of the same document says patch stacks are vendored, and that is what this is.
@@ -32,7 +32,7 @@ on top of those and need the context they leave (the crypto engine, the Cubie's 
 ADC, the header pin groups, a second set of bank supplies). With that split all 375 apply to
 7.3.7 and 7.3.8 in layer order; `import-stack.py --check <kernel tree>` repeats the test.
 
-Our device tree is in the base layer, so it only refers to nodes the base layer provides.
+Our device tree is in the board layer, applied on top of the base and optional layers when the device tree is built; it only refers to nodes the base layer provides.
 That is why it has no HDMI, GPU or ADC yet.
 
 ### Refreshing the stack
