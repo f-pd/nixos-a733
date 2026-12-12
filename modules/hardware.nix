@@ -21,8 +21,21 @@ in
       type = lib.types.nullOr lib.types.str;
       default = "allwinner/sun60i-a733-orangepi-zero3w.dtb";
       description = ''
-        Device tree blob to boot with, relative to the kernel's dtbs directory.
-        The default is the Orange Pi Zero 3W tree of the base patches.
+        Device tree blob to boot with, relative to the dtbs directory
+        (hardware.a733.dtbs). The default is the Orange Pi Zero 3W tree of
+        the board patches.
+      '';
+    };
+
+    dtbs = lib.mkOption {
+      type = lib.types.nullOr lib.types.package;
+      default = pkgs.callPackage ../kernel/dtbs.nix { inherit (cfg.kernel) src; };
+      defaultText = lib.literalExpression "pkgs.callPackage ../kernel/dtbs.nix { inherit (config.hardware.a733.kernel) src; }";
+      description = ''
+        Directory of device tree blobs to boot with. The default builds the
+        board device trees from the source of hardware.a733.kernel plus the
+        board patches, so they always match the kernel and a change to a
+        board does not rebuild the kernel. null takes the kernel's own dtbs.
       '';
     };
 
@@ -92,6 +105,7 @@ in
     hardware.deviceTree = lib.mkIf (cfg.deviceTree != null) {
       enable = true;
       name = cfg.deviceTree;
+      dtbSource = lib.mkIf (cfg.dtbs != null) cfg.dtbs;
     };
 
     nix.settings = lib.mkIf cfg.useBinaryCache {

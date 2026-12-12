@@ -233,6 +233,8 @@ in
       "NPU runtime" = "VIPLite ${sources.packages.npuVersion}";
     };
     hardware.a733.deviceTree = sources.kernel.deviceTree;
+    # The manufacturer's kernel ships its own device trees.
+    hardware.a733.dtbs = null;
 
     # The manufacturer's U-Boot reads boot.scr, not extlinux.conf.
     boot.loader.generic-extlinux-compatible.enable = false;

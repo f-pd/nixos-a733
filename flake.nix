@@ -69,6 +69,7 @@
       packages.${system} = {
         kernel-source = pkgs.callPackage ./kernel/source.nix { };
         kernel = pkgs.callPackage ./kernel { };
+        dtbs = pkgs.callPackage ./kernel/dtbs.nix { src = pkgs.callPackage ./kernel/source.nix { }; };
         dtbs-check = pkgs.callPackage ./kernel/dtbs-check.nix { };
         sd-image-generic = generic.system.build.sdImage;
 
