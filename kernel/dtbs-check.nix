@@ -16,6 +16,7 @@
 }:
 let
   src = callPackage ./source.nix { };
+  boardPatches = (import ../patches { inherit lib; }).board;
   dtb = "allwinner/sun60i-a733-orangepi-zero3w.dtb";
 
   # nixpkgs' libfdt bindings install as "libfdt" while dtschema asks for
@@ -26,6 +27,9 @@ stdenv.mkDerivation {
   pname = "a733-dtbs-check";
   inherit (src) version;
   inherit src;
+
+  # The board device trees are not in the kernel source: see kernel/dtbs.nix.
+  patches = map (p: p.path) boardPatches;
 
   nativeBuildInputs = [
     bison

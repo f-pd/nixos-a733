@@ -11,6 +11,7 @@ let
   layers = [
     "base"
     "optional"
+    "board"
   ];
 
   check =
@@ -35,4 +36,8 @@ in
   inherit all;
   base = lib.filter (p: p.layer == "base") all;
   optional = lib.filter (p: p.layer == "optional") all;
+  # Board device trees and their bindings: applied only where the device
+  # trees are built (kernel/dtbs.nix), never to the kernel source, so a
+  # change to a board leaves the kernel and its binary cache entry as they are.
+  board = lib.filter (p: p.layer == "board") all;
 }
