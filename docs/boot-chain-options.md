@@ -223,7 +223,7 @@ Recorded in `SPEC.md` as D2 and D7. They replace the proposal above where the tw
 |---|---|
 | Chain 1 or chain 2 | Neither as it stands. The layout of chain 1 (U-Boot SPL, BL31, U-Boot, one file at 128 KiB), with a DRAM init written here in place of `ddr.bin`. Chain 2 is out: no Orange Pi boot0 in a mainline variant |
 | DRAM init | Written here, after studying how boot0 and Radxa's `ddr.bin` do it. Both are study material, not build inputs |
-| The recipe's 35 patches | Reference only, not imported. The Zero 3W port is our own code; once it exists the patches are dropped, and watched only for security fixes that concern the hardware |
+| The recipe's 35 patches | Reference only until 2026-12-13; since then forked as `f-pd/a733-bootchain` and the base of the Zero 3W port (D7 amended) |
 | Keeping firmware out of Cachix and Releases | No longer needed for the target chain: it holds no binary without a redistribution grant |
 | U-Boot tree for the Zero 3W port | The most reliable of the existing A733 branches is the base, and our own patches go on top. Which branch that is gets settled when the port starts |
 | Running `ddr.bin` or boot0 over FEL as a reference | Allowed, but later: it needs the board on the work host. Until then the two are studied statically |
