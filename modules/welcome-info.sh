@@ -479,6 +479,18 @@ services() {
     grep -v -E '^(getty@|serial-getty@|autovt@|user@|user-runtime-dir@|systemd-|dbus|nscd|a733-|sshd)' |
     sed 's/\.service$//' | sort | paste -sd ' ')
   [ -n "$running" ] && row Running "$(echo "$running" | fold -s -w 58 | sed '2,$s/^/                   /')"
+  # Unattended updates (modules/update.nix): a failed update stays here, and
+  # on the status LED, until "a733-update ack".
+  if [ -d /var/lib/a733-update ]; then
+    if [ -s /var/lib/a733-update/alert ]; then
+      row Updates "$(bad "$(tail -n 1 /var/lib/a733-update/alert | cut -d' ' -f2-)")"
+      printf '  %sDetails: a733-update status; a733-update ack turns the LED back off%s\n' "$DIM" "$R"
+    elif [ -s /var/lib/a733-update/last ]; then
+      row Updates "$(ok "$(cat /var/lib/a733-update/last)")"
+    else
+      row Updates "$(ok "on, nothing to report yet")"
+    fi
+  fi
   failed=$(systemctl list-units --failed --no-legend --plain 2> /dev/null | awk '{ print $1 }' | paste -sd ' ')
   if [ -n "$failed" ]; then
     row Failed "$(bad "$failed")"
