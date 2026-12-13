@@ -105,7 +105,8 @@ def mainline():
         rows.append(
             (
                 name,
-                f"{commit(s['owner'], s['repo'], s['rev'])} + {len(s.get('patches', []))} patches",
+                f"{commit(s['owner'], s['repo'], s['rev'])} + "
+                f"{len(s.get('series', {}).get('patches', [])) + len(s.get('patches', []))} patches",
                 branch(s["owner"], s["repo"], s["branch"]),
             )
         )

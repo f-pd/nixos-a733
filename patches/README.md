@@ -61,5 +61,6 @@ commits that may have taken the patch's place (`ci/find-superseding.py`).
 
 The numbered files are a vendored copy of `DockSeed/a7s-linux-mainline`, written by
 `import-stack.py` together with their index entries (which carry a `stack` field); do not
-edit them by hand. The `zero3w-*` files are ours and make the board layer.
+edit them by hand. The `zero3w-*` files are ours and make the board layer; the unnumbered
+files in `base/` are ours too, on top of the stack.
 `docs/kernel-zero3w.md` has the details, the split into layers and how to refresh the copy.

@@ -32,6 +32,8 @@
         vendor = ./modules/vendor.nix;
         radio = ./modules/radio.nix;
         wireless = ./modules/wireless.nix;
+        gpu = ./modules/gpu.nix;
+        bench = ./modules/bench.nix;
         boot-log = ./modules/boot-log.nix;
         welcome = ./modules/welcome.nix;
         default = {
@@ -40,6 +42,8 @@
             self.nixosModules.sd-image
             self.nixosModules.vendor
             self.nixosModules.wireless
+            self.nixosModules.gpu
+            self.nixosModules.bench
             self.nixosModules.boot-log
             self.nixosModules.welcome
           ];
@@ -81,6 +85,8 @@
           (pkgs.linuxPackagesFor self.packages.${system}.kernel).callPackage ./aic8800/driver.nix
             { };
         aic8800-firmware = pkgs.callPackage ./aic8800/firmware.nix { };
+        # PowerVR BXM-4-64 firmware for the mainline powervr driver.
+        powervr-firmware = pkgs.callPackage ./gpu/firmware.nix { };
 
         kernel-vendor = pkgs.callPackage ./vendor/kernel.nix { };
         boot-vendor = pkgs.callPackage ./vendor/boot-package.nix { };

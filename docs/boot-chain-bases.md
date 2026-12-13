@@ -14,7 +14,8 @@ One file, `u-boot-sunxi-with-spl.bin`, at 128 KiB on the card.
 ## Bases
 
 The maintainer's rule: the most reliable existing branch is the base, our own patches go on
-top, and third-party patch sets are read, not imported (D7).
+top. Until 2026-12-13 third-party patch sets were read, not imported; since then open code is
+forked and only blobs are kept out (D7), so the DockSeed set is taken from `f-pd/a733-bootchain`.
 
 ### U-Boot: `radxa/u-boot`, branch `u-boot-dlan17`, `d79733d67cc5`
 
@@ -32,7 +33,16 @@ What it does not have, and our patches add: a way to boot without the DRAM blob.
 the SPL carries Radxa's `ddr.bin`; an AArch32 hook copies it to SRAM and runs it before the
 SPL proper starts, and the SPL only reads the size it returned.
 
-### TF-A: `dlan17/trusted-firmware-a`, branch `A733`, `f4c0b0dba78a`
+### TF-A: upstream `3d425f4f4598` with the series of `f-pd/a733-bootchain`
+
+Since 2026-12-13 (D7 amended): upstream TF-A at the commit `DockSeed/a733-bootchain` builds on,
+then the 17 TF-A patches of its fork `f-pd/a733-bootchain` (`797a561`), unchanged: the A733
+platform, native PSCI `CPU_SUSPEND` (core idle), the Cortex-A76 errata, DSU cluster power,
+the backup CPU PLL, power-off through the AXP318W. Ours on top: BL31 from DRAM. The U-Boot
+tree keeps its base, plus four SoC patches of the fork (crypto engine, its TRNG, JTAG pins
+back to IO disable). Until then, the base was:
+
+### (until 2026-12-13) TF-A: `dlan17/trusted-firmware-a`, branch `A733`, `f4c0b0dba78a`
 
 | Candidate | State on 2026-11-13 | Verdict |
 |---|---|---|
@@ -57,8 +67,9 @@ In `bootloader/patches/`, applied by the derivations in the order of `bootloader
 | U-Boot 0003 | the SPL clocks the card from the 24 MHz oscillator, not from PLL_PERI0 |
 | U-Boot 0004 | the board: `orangepi_zero3w_defconfig` and `sun60i-a733-orangepi-zero3w.dts` (UART0 on PB9/PB10, microSD on mmc0, PMIC on R_TWI0, USB0 as a host with keyboard and storage, from `docs/zero3w-wiring.md`) |
 | U-Boot 0005 | `SUNXI_A733_VENDOR_CLOCKS`, on by default: the system supply, the CPU PLLs and the bus clock as boot0 sets them (see below) |
-| TF-A 0001 | BL31 runs from DRAM by default on the A733, as on the H616 |
-| TF-A 0002 | PSCI `SYSTEM_OFF` powers the board off through the AXP318W |
+| TF-A 0001 | BL31 runs from DRAM by default on the A733, as on the H616, on top of the `f-pd/a733-bootchain` series |
+| U-Boot 0006 | the crypto engine RNG in the board's defconfig (driver from `f-pd/a733-bootchain`) |
+| (dropped 2026-12-13) TF-A 0002 | power-off through the AXP318W: the `f-pd/a733-bootchain` series has its own |
 
 The DRAM library itself is not a patch: `bootloader/u-boot.nix` copies `bootloader/dram/include`
 and `src` into `arch/arm/mach-sunxi/a733_dram/` of the U-Boot tree, so there is one copy of it,
@@ -155,7 +166,7 @@ drivers ported from the kernel patches: not done.
 |---|---|
 | CPU on and off | in the base branch, tested by its author on a Radxa board |
 | System reset | in the base branch: the reset register of the R-domain watchdog (`0x07021008`) |
-| System off | TF-A 0002: AXP318W register `0x55` bit 7 over R_TWI0. Nothing is needed from the analysis side: the register is in the public AXP318W kernel series |
+| System off | the `f-pd/a733-bootchain` power-off patch (before: our TF-A 0002): AXP318W register `0x55` bit 7 over R_TWI0. Nothing is needed from the analysis side: the register is in the public AXP318W kernel series |
 | CPU suspend, idle states | not there: the idle state table is empty. The DockSeed set has CPU_SUSPEND; the kernel patches do not rely on it (`cpuidle-psci-no-suspend`) |
 | System suspend | not there, and the kernel patch stack turns suspend off because it resets the board |
 | Cortex-A76 errata | none enabled: `allwinner-common-a76.mk` of the base carries the A55 list commented out. Which revision of the A76 the A733 has, and so which errata apply, has to be read from the board (`MIDR_EL1`) or taken from the DockSeed set |

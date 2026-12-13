@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sun, 13 Dec 2026 15:25:00 +0100
+Subject: [PATCH] sunxi: orangepi-zero3w: enable the crypto engine RNG
+
+With an RNG, U-Boot offers EFI_RNG_PROTOCOL and Linux's arm64 EFI stub
+takes its KASLR seed from it. The driver is the A733 crypto engine TRNG
+of the f-pd/a733-bootchain series, applied after this series; the rng
+command is there to check the source.
+---
+ configs/orangepi_zero3w_defconfig | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/configs/orangepi_zero3w_defconfig b/configs/orangepi_zero3w_defconfig
+index 7a257aef..cca7165c 100644
+--- a/configs/orangepi_zero3w_defconfig
++++ b/configs/orangepi_zero3w_defconfig
+@@ -28,3 +28,6 @@ CONFIG_USB_OHCI_HCD=y
+ CONFIG_USB_KEYBOARD=y
+ CONFIG_USB_STORAGE=y
+ CONFIG_SPL_STACK_R_MALLOC_SIMPLE_LEN=0x140000
++CONFIG_DM_RNG=y
++CONFIG_RNG_SUN60I_CE=y
++CONFIG_CMD_RNG=y
