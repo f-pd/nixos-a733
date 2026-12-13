@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Starts build.yml on a branch unless a build already ran (or is running) for
-# a commit since the kernel pin last changed. Covers a dispatch that failed
+# a commit since the kernel pin or the nixpkgs lock last changed. Covers a dispatch that failed
 # on an earlier night (an API error after the bump was pushed): the next run
 # of kernel-bump starts the build that was missed.
-# Needs enough history to reach the last change to kernel/version.json.
+# Needs enough history to reach the last change to kernel/version.json or
+# flake.lock.
 # Usage: ensure-build.sh <branch>
 set -euo pipefail
 
 branch=${1:?ensure-build.sh: no branch given}
 
-pin_commit=$(git log -n1 --format=%H -- kernel/version.json)
+pin_commit=$(git log -n1 --format=%H -- kernel/version.json flake.lock)
 since=$(git rev-list "$pin_commit^..HEAD" 2>/dev/null || git rev-list HEAD)
 
 runs=$(gh run list --workflow build.yml --branch "$branch" --limit 50 \
