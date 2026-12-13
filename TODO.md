@@ -44,13 +44,21 @@ and the firmware never updated on its own.
 
 ## Bluetooth
 
-Wi-Fi works on the board (2026-12-12: wlan0 associates on 5 GHz, Wi-Fi 6,
-DHCP, Internet). Bluetooth does not: after `radio on` an `hci0` appears,
-but `bluetoothctl` finds no controller.
+Works on the board (2026-12-13): after `radio on`, `a733-bluetooth` runs
+`a733-bt-setup`, `hci0` comes up and a scan finds the devices around.
 
-To do: check `a733-bluetooth` (btattach, H4 at 1.5 Mbaud on UART1), the
-firmware patch load over SDIO, the controller's address (an unconfigured
-controller is hidden from `bluetoothctl`) and the UART flow control.
+- The core answers only with BT_RST_N (PM2) low, held by a GPIO hog.
+- `a733-bt-setup` (aic8800/bt-setup.c) sends HCI_Reset, the address
+  (0xfc70), a configuration block (0xfc4d) and three mode commands
+  (0xfc50, 0xfc51, 0xfc52), then attaches the H4 line discipline on the
+  same open line: reopened, the core does not answer the kernel's
+  HCI_Reset. The 0xfc4d block is the one of the AIC8800D80 rev u02
+  Bluetooth patch; other AIC chips may need another.
+- The address is derived from the SoC's chip ID (SID bytes 0x00-0x0f) as
+  a locally administered one.
+
+To do: the low power mode (BT_WAKE, BT_HOST_WAKE) is not used; the core
+stays awake.
 
 ## PCIe and NVMe
 

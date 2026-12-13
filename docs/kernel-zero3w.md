@@ -102,6 +102,6 @@ training firmware, so it is neither cached nor uploaded.
 2. D1: confirm the stack.
 3. A second device tree patch in the optional layer: DisplayPort on the data port. GPU and NPU: run on the board (`TODO.md`).
 4. DSU frequency scaling: run the in-place rate change on the board under a stress load.
-5. Wi-Fi and Bluetooth: done in a second board patch (SMHC1 with WL_REG_ON as a fixed regulator for vmmc, UART1, Bluetooth GPIOs) and `aic8800/` with `modules/wireless.nix`; on the board Wi-Fi works (wlan0 associates, DHCP, Internet); Bluetooth does not yet (no controller in bluetoothctl).
+5. Wi-Fi and Bluetooth: done in a second board patch (SMHC1 with WL_REG_ON as a fixed regulator for vmmc, UART1, Bluetooth GPIOs) and `aic8800/` with `modules/wireless.nix`; on the board Wi-Fi works (wlan0 associates, DHCP, Internet), and Bluetooth works with BT_RST_N held low and `a733-bt-setup` sending the core its setup before it attaches the HCI.
 6. HDMI: no driver in the stack.
 7. The `lts` track (D1): nothing done.

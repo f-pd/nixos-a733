@@ -18,6 +18,7 @@ let
   bt = cfg.bluetooth.enable;
   driver = config.boot.kernelPackages.callPackage ../aic8800/driver.nix { };
   firmware = pkgs.callPackage ../aic8800/firmware.nix { };
+  btSetup = pkgs.callPackage ../aic8800/bt-setup.nix { };
   modules = [
     "aic8800_fdrv"
     "aic8800_bsp"
@@ -42,8 +43,9 @@ in
       default = true;
       description = ''
         AIC8800D80 Bluetooth on the mainline kernel: the Wi-Fi driver loads
-        its firmware over SDIO, then btattach (BlueZ) attaches the HCI on
-        ttyS1 as H4 at 1.5 Mbaud. Loads the Wi-Fi driver even with
+        its firmware over SDIO, then a733-bt-setup (aic8800/bt-setup.c)
+        sends the core its vendor setup and attaches the HCI on ttyS1 as H4
+        at 1.5 Mbaud. Loads the Wi-Fi driver even with
         hardware.a733.wifi.enable off. Off until "radio on". Ignored with
         hardware.a733.vendor.enable.
       '';
@@ -81,19 +83,41 @@ in
       description = "Attach the AIC8800 Bluetooth core on ttyS1";
       # Started by "radio on", never at boot by itself: see modules/radio.nix.
       after = [ "bluetooth.service" ];
-      # The firmware goes in while aic8800_fdrv loads.
+      path = [
+        pkgs.coreutils
+        pkgs.gnugrep
+        config.hardware.bluetooth.package
+      ];
+      # The Bluetooth core boots from what aic8800_fdrv writes into the chip
+      # over SDIO (patch, UART at 1.5 Mbaud with flow control): wait for the
+      # Wi-Fi interface. BT_RST_N (PM2) is held low by the device tree.
       preStart = ''
         for _ in $(seq 30); do
-          [ -e /sys/module/aic8800_fdrv ] && exit 0
+          if [ -e /sys/module/aic8800_fdrv ] &&
+            grep -qs . /sys/class/net/*/phy80211/name; then
+            break
+          fi
           sleep 1
         done
-        echo "aic8800_fdrv is not loaded" >&2
+        if ! grep -qs . /sys/class/net/*/phy80211/name; then
+          echo "aic8800_fdrv is not loaded or has no interface" >&2
+          exit 1
+        fi
+      '';
+      # a733-bt-setup sends the core its vendor setup, attaches the HCI on
+      # the same open line and holds it: fail unless a controller shows up.
+      postStart = ''
+        for _ in $(seq 20); do
+          timeout 2 btmgmt info 2>/dev/null | grep -q '^hci[0-9]' && exit 0
+          sleep 0.5
+        done
+        echo "no Bluetooth controller after a733-bt-setup" >&2
         exit 1
       '';
       serviceConfig = {
-        ExecStart = "${config.hardware.bluetooth.package}/bin/btattach -B /dev/ttyS1 -P h4 -S 1500000";
+        ExecStart = "${btSetup}/bin/a733-bt-setup /dev/ttyS1";
         Restart = "on-failure";
-        RestartSec = 5;
+        RestartSec = 2;
       };
     };
   };
