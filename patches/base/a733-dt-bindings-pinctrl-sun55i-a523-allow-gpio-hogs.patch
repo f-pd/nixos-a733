@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sun, 13 Dec 2026 19:00:00 +0100
+Subject: [PATCH] dt-bindings: pinctrl: sun55i-a523: Allow GPIO hogs
+
+The pin controller is also the GPIO controller, so a board holds a line at
+a fixed level with a gpio-hog child node. The schema only allowed pin
+group children and rejected those nodes. Accept them, with the pattern
+other pin controller bindings use.
+---
+
+--- a/Documentation/devicetree/bindings/pinctrl/allwinner,sun55i-a523-pinctrl.yaml
++++ b/Documentation/devicetree/bindings/pinctrl/allwinner,sun55i-a523-pinctrl.yaml
+@@ -113,6 +113,11 @@ patternProperties:
+ 
+     additionalProperties: false
+ 
++  "^.+-hog(-[0-9]+)?$":
++    type: object
++    required:
++      - gpio-hog
++
+   "^vcc-p[a-m]-supply$":
+     description:
+       Power supplies for pin banks.
