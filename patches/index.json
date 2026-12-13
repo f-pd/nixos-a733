@@ -2672,6 +2672,12 @@
       "layer": "board",
       "origin": "this repository",
       "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Use the microSD card detect"
+    },
+    {
+      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-enable-the-gpu.patch",
+      "layer": "board",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Enable the GPU"
     }
   ]
 }

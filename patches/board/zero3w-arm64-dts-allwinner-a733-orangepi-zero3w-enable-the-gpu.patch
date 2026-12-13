@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sun, 13 Dec 2026 18:00:00 +0100
+Subject: [PATCH] arm64: dts: allwinner: a733: orangepi-zero3w: Enable the GPU
+
+Give the PowerVR BXM-4-64 its rail, DCDC4 (VDD-GPU), and its clock from
+the GPU PLL, as the Cubie A7S does, and enable it. The kernel's powervr
+driver then loads rogue_36.56.104.183_v1.fw from Imagination's
+linux-firmware.
+---
+
+
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
+@@ -177,6 +177,19 @@ &dsu {
+ 	dsu-supply = <&reg_dcdc5>;
+ };
+ 
++/*
++ * The PowerVR GPU at the one point of the SoC's table, 1008 MHz on 960 mV,
++ * as on the Cubie A7S. VDD-GPU is DCDC4 on the schematic, and the vendor
++ * device tree gives the GPU the same rail. Its firmware,
++ * rogue_36.56.104.183_v1.fw, comes from Imagination's linux-firmware.
++ */
++&gpu {
++	assigned-clocks = <&ccu CLK_GPU0>;
++	assigned-clock-parents = <&ccu CLK_PLL_GPU0>;
++	gpu-supply = <&reg_dcdc4>;
++	status = "okay";
++};
++
+ /*
+  * microSD. The card supply VCC-CARD comes from DCDC1 through 1 Ohm, with
+  * no switch. Card detect on PF6, low with a card: the transistor stage on
+@@ -278,6 +291,19 @@ reg_dcdc3: dcdc3 {
+ 				regulator-always-on;
+ 			};
+ 
++			/*
++			 * VDD-GPU, 0.8 V to 0.96 V on the schematic. Held at the
++			 * 960 mV of the GPU's one operating point; the ramp
++			 * follows the PMIC's DCDC slew rate, as on the Cubie A7S.
++			 */
++			reg_dcdc4: dcdc4 {
++				regulator-name = "vdd-gpu";
++				regulator-min-microvolt = <960000>;
++				regulator-max-microvolt = <960000>;
++				regulator-ramp-delay = <1280>;
++				regulator-always-on;
++			};
++
+ 			/* VDD-CPUL, the six Cortex-A55 and the DSU */
+ 			reg_dcdc5: dcdc5 {
+ 				regulator-name = "vdd-cpul";

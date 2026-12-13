@@ -1,0 +1,11 @@
+{
+  "comment": "PowerVR BXM-4-64 (BVNC 36.56.104.183) firmware for the mainline powervr driver, as Imagination publishes it in its linux-firmware tree, redistributable unchanged under LICENSE.powervr. Not yet in upstream linux-firmware. The vendor kernel's rgx.fw is for its own pvrsrvkm driver and does not load here.",
+  "firmware": {
+    "url": "https://gitlab.freedesktop.org/imagination/linux-firmware",
+    "branch": "powervr",
+    "rev": "8a58f81883f7be458daa34e418cc4079f995b279",
+    "files": {
+      "powervr/rogue_36.56.104.183_v1.fw": "sha256-HbHDmcF0AdH3nUbIgNuBxyTXSMeE1GOUM7B2q6L5wNI="
+    }
+  }
+}
