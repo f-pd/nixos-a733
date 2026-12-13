@@ -107,7 +107,10 @@ def mainline():
                 name,
                 f"{commit(s['owner'], s['repo'], s['rev'])} + "
                 f"{len(s.get('series', {}).get('patches', [])) + len(s.get('patches', []))} patches",
-                branch(s["owner"], s["repo"], s["branch"]),
+                # A source pinned to a commit with no branch named.
+                branch(s["owner"], s["repo"], s["branch"])
+                if "branch" in s
+                else f"[`{s['owner']}/{s['repo']}`](https://github.com/{s['owner']}/{s['repo']})",
             )
         )
     aic = load("aic8800/sources.json")

@@ -2611,6 +2611,12 @@
       "description": "clk: sunxi-ng: a733-cpu: Change the DSU rate in place"
     },
     {
+      "file": "a733-dt-bindings-pinctrl-sun55i-a523-allow-gpio-hogs.patch",
+      "layer": "base",
+      "origin": "this repository",
+      "description": "dt-bindings: pinctrl: sun55i-a523: Allow GPIO hogs"
+    },
+    {
       "file": "0373-a733-ccu-audio-rates--clk-sunxi-ng-a733-add-a-pll_audio0-point-for-32-khz-and-192-khz.patch",
       "layer": "optional",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-ccu-audio-rates/clk-sunxi-ng-a733-add-a-pll_audio0-point-for-32-khz-and-192-khz.patch",
