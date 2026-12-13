@@ -1,0 +1,340 @@
+# a733-update: unattended updates from the releases of nixos-a733.
+#
+# The board reads the release pointer from an OCI registry, anonymously,
+# builds its own configuration against the sources of that release, and
+# tries the result before making it the default:
+#
+#   * same kernel: "switch-to-configuration test", health check, then
+#     "boot" to keep it;
+#   * new kernel: kexec into it with the boot default left alone, health
+#     check, then "boot" to keep it. A hang or a failed check ends in a
+#     reset (watchdog or reboot), and the board comes back on the old
+#     default.
+#
+# A generation that fails is put on a list and never tried again. Failures
+# turn the status LED on, show at login and go to the configured notifiers.
+# Nothing is ever written to the registry or to any forge.
+#
+# The settings come from the environment, written by modules/update.nix.
+
+set -euo pipefail
+shopt -s nullglob
+
+STATE=${A733_UPDATE_STATE:-/var/lib/a733-update}
+SRC=$STATE/src
+BAD=$STATE/bad
+TRIAL=$STATE/trial
+ALERT=$STATE/alert
+OUTBOX=$STATE/outbox
+LAST=$STATE/last
+
+log() { echo "a733-update: $*" >&2; }
+die() {
+  log "$*"
+  exit 1
+}
+
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# ------------------------------------------------------------------ events
+
+# event <kind> <summary> [key=value ...]: one JSON file in the outbox, sent
+# by "a733-update notify". Kinds: rejected, skipped, updated.
+event() {
+  local kind=$1 summary=$2
+  shift 2
+  mkdir -p "$OUTBOX"
+  local args=(--arg kind "$kind" --arg summary "$summary" --arg time "$(now)"
+    --arg host "$(cat /proc/sys/kernel/hostname)" --arg running "$(readlink -f /run/current-system)")
+  local kv
+  for kv in "$@"; do args+=(--arg "${kv%%=*}" "${kv#*=}"); done
+  jq -n "${args[@]}" '$ARGS.named' > "$OUTBOX/$(date +%s%N)-$kind.json"
+  echo "$kind: $summary" > "$LAST"
+}
+
+# ----------------------------------------------------------------- the LED
+
+led() {
+  local dir=${A733_UPDATE_LED:-}
+  [ -n "$dir" ] && [ -d "$dir" ] || return 0
+  case $1 in
+    alert)
+      echo none > "$dir/trigger"
+      cat "$dir/max_brightness" > "$dir/brightness"
+      ;;
+    normal) echo "${A733_UPDATE_LED_TRIGGER:-heartbeat}" > "$dir/trigger" ;;
+  esac
+}
+
+alert() {
+  mkdir -p "$STATE"
+  printf '%s %s\n' "$(now)" "$1" >> "$ALERT"
+  led alert
+}
+
+# --------------------------------------------------------------- the source
+
+# Fetch the release pointer from the registry into $SRC/<digest>/ and print
+# that directory. Anonymous: a pull token for a public repository needs no
+# credentials. Every layer is checked against its digest.
+fetch_release() {
+  local ref=$A733_UPDATE_SOURCE
+  local registry=${ref%%/*} rest=${ref#*/}
+  local repo=${rest%:*} tag=${rest##*:}
+  [ "$tag" != "$rest" ] || tag=latest
+  local token manifest digest dir
+  token=$(curl -fsS "https://$registry/token?scope=repository:$repo:pull" | jq -r .token)
+  manifest=$(curl -fsS -H "Authorization: Bearer $token" \
+    -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+    "https://$registry/v2/$repo/manifests/$tag")
+  digest=$(printf '%s' "$manifest" | sha256sum | cut -d' ' -f1)
+  dir=$SRC/$digest
+  if [ ! -e "$dir/release.json" ]; then
+    rm -rf "$dir.part"
+    mkdir -p "$dir.part"
+    local layer name ldigest
+    while read -r layer; do
+      ldigest=$(jq -r .digest <<< "$layer")
+      name=$(jq -r '.annotations["org.opencontainers.image.title"]' <<< "$layer")
+      case $name in */* | .* | "") die "bad layer name in the release: $name" ;; esac
+      curl -fsSL -H "Authorization: Bearer $token" -o "$dir.part/$name" \
+        "https://$registry/v2/$repo/blobs/$ldigest"
+      [ "sha256:$(sha256sum "$dir.part/$name" | cut -d' ' -f1)" = "$ldigest" ] ||
+        die "layer $name does not match its digest"
+    done < <(jq -c '.layers[]' <<< "$manifest")
+    [ -e "$dir.part/release.json" ] || die "the release has no release.json"
+    rm -rf "$dir"
+    mv "$dir.part" "$dir"
+    # Keep the two newest releases.
+    find "$SRC" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' |
+      sort -rn | tail -n +3 | cut -d' ' -f2- | xargs -r rm -rf
+  fi
+  echo "$dir"
+}
+
+# ---------------------------------------------------------------- building
+
+# nix arguments that build the host against the release in $1.
+nix_args() {
+  local dir=$1 input
+  local args=(--no-write-lock-file --override-input "$A733_UPDATE_INPUT" "tarball+file://$dir/nixos-a733.tar.gz")
+  for input in $A733_UPDATE_NIXPKGS_INPUTS; do
+    args+=(--override-input "$input" "tarball+file://$dir/nixpkgs.tar.gz")
+  done
+  printf '%s\n' "${args[@]}"
+}
+
+toplevel_attr() {
+  echo "$A733_UPDATE_FLAKE#nixosConfigurations.\"$A733_UPDATE_HOST\".config.system.build.toplevel"
+}
+
+# Builds that would run here: the configuration's own files are fine, a
+# kernel means the cache does not have this release yet.
+needs_kernel_build() {
+  local dir=$1
+  local -a args
+  mapfile -t args < <(nix_args "$dir")
+  nix build --dry-run --no-link "${args[@]}" "$(toplevel_attr)" 2>&1 |
+    sed -n '/will be built/,/will be fetched/p' |
+    grep -q -E -- '-linux-[0-9][^/]*\.drv$'
+}
+
+build() {
+  local dir=$1
+  local -a args
+  mapfile -t args < <(nix_args "$dir")
+  nix build --no-link --print-out-paths "${args[@]}" "$(toplevel_attr)"
+}
+
+# ----------------------------------------------------------- health check
+
+health() {
+  local deadline=$((SECONDS + ${A733_UPDATE_HEALTH_TIMEOUT:-300}))
+  local why=
+  while :; do
+    why=$(health_once) && return 0
+    [ $SECONDS -lt $deadline ] || break
+    sleep 10
+  done
+  echo "$why"
+  return 1
+}
+
+health_once() {
+  local unit name
+  if [ "${A733_UPDATE_HEALTH_ROUTE:-1}" = 1 ] && [ -z "$(ip route show default)" ]; then
+    echo "no default route"
+    return 1
+  fi
+  for name in ${A733_UPDATE_HEALTH_RESOLVE:-}; do
+    getent ahosts "$name" > /dev/null || {
+      echo "cannot resolve $name"
+      return 1
+    }
+  done
+  for unit in ${A733_UPDATE_HEALTH_UNITS:-}; do
+    systemctl is-active -q "$unit" || {
+      echo "$unit is $(systemctl is-active "$unit" 2> /dev/null || true)"
+      return 1
+    }
+  done
+  for unit in ${A733_UPDATE_HEALTH_MOUNTS:-}; do
+    mountpoint -q "$unit" || {
+      echo "$unit is not mounted"
+      return 1
+    }
+  done
+  if [ -n "${A733_UPDATE_HEALTH_COMMAND:-}" ]; then
+    "$A733_UPDATE_HEALTH_COMMAND" || {
+      echo "the health command failed"
+      return 1
+    }
+  fi
+}
+
+# --------------------------------------------------------- the generations
+
+keep() {
+  local system=$1
+  nix-env -p /nix/var/nix/profiles/system --set "$system"
+  "$system/bin/switch-to-configuration" boot
+}
+
+same_boot() {
+  local a=$1 b=$2 f
+  for f in kernel initrd dtbs; do
+    [ "$(readlink -f "$a/$f")" = "$(readlink -f "$b/$f")" ] || return 1
+  done
+  [ "$(cat "$a/kernel-params")" = "$(cat "$b/kernel-params")" ]
+}
+
+reject() {
+  local system=$1 version=$2 why=$3
+  mkdir -p "$STATE"
+  echo "$system" >> "$BAD"
+  alert "rejected $version: $why"
+  event rejected "nixos-a733 $version rejected: $why" version="$version" system="$system" reason="$why"
+}
+
+# ------------------------------------------------------------------ run
+
+run() {
+  local dir version system current
+  dir=$(fetch_release)
+  version=$(jq -r .version "$dir/release.json")
+  current=$(readlink -f /run/current-system)
+
+  if [ -e "$TRIAL" ]; then
+    log "a trial is still open, nothing to do until it ends"
+    return 0
+  fi
+  if needs_kernel_build "$dir"; then
+    log "$version: the cache has no kernel for it yet, trying again next time"
+    event skipped "nixos-a733 $version: kernel not in the cache yet" version="$version"
+    return 0
+  fi
+  system=$(build "$dir")
+  if [ "$system" = "$current" ]; then
+    log "$version: already running"
+    return 0
+  fi
+  if [ -e "$BAD" ] && grep -qxF "$system" "$BAD"; then
+    log "$version: this generation failed before, not trying it again"
+    return 0
+  fi
+
+  for sv in ${A733_UPDATE_SNAPSHOTS:-}; do
+    mkdir -p "$sv/.snapshots"
+    btrfs subvolume snapshot -r "$sv" "$sv/.snapshots/pre-$version-$(date +%Y%m%d%H%M)"
+  done
+
+  if same_boot "$system" "$current"; then
+    log "$version: same kernel, trying it in place"
+    "$system/bin/switch-to-configuration" test || true
+    local why
+    if why=$(health); then
+      keep "$system"
+      event updated "nixos-a733 $version is running" version="$version" system="$system"
+    else
+      "$current/bin/switch-to-configuration" test || true
+      reject "$system" "$version" "$why"
+    fi
+    return 0
+  fi
+
+  log "$version: new kernel, trying it through kexec"
+  jq -n --arg system "$system" --arg version "$version" --arg previous "$current" \
+    --arg time "$(now)" '$ARGS.named' > "$TRIAL"
+  sync
+  local dtb=()
+  if [ -e "$system/dtbs" ] && [ -n "${A733_UPDATE_DTB:-}" ]; then
+    dtb=(--dtb="$system/dtbs/$A733_UPDATE_DTB")
+  fi
+  kexec -l "$system/kernel" --initrd="$system/initrd" "${dtb[@]}" \
+    --command-line="init=$system/init $(cat "$system/kernel-params") a733.trial panic=10"
+  systemctl kexec
+}
+
+# Runs at every boot. Ends a trial: in the generation being tried, after
+# the health check; anywhere else, the trial did not make it.
+confirm() {
+  local current
+  current=$(readlink -f /run/current-system)
+  [ -e "$ALERT" ] && led alert
+  [ -e "$TRIAL" ] || return 0
+  local system version
+  system=$(jq -r .system "$TRIAL")
+  version=$(jq -r .version "$TRIAL")
+  if [ "$system" = "$current" ]; then
+    local why
+    if why=$(health); then
+      keep "$system"
+      rm -f "$TRIAL"
+      event updated "nixos-a733 $version is running" version="$version" system="$system"
+    else
+      jq --arg why "$why" '. + {failed: $why}' "$TRIAL" > "$TRIAL.new" && mv "$TRIAL.new" "$TRIAL"
+      sync
+      log "health check failed: $why; restarting into the previous system"
+      systemctl reboot
+    fi
+  else
+    local why
+    why=$(jq -r '.failed // "did not boot or hung"' "$TRIAL")
+    rm -f "$TRIAL"
+    reject "$system" "$version" "$why"
+  fi
+}
+
+status() {
+  if [ -e "$TRIAL" ]; then
+    echo "Trial open: $(jq -r '.version + " since " + .time' "$TRIAL")"
+  fi
+  [ -e "$LAST" ] && echo "Last event: $(cat "$LAST")"
+  if [ -e "$ALERT" ]; then
+    echo "Alert (LED on until 'a733-update ack'):"
+    sed 's/^/  /' "$ALERT"
+  else
+    echo "No alert."
+  fi
+  local n
+  n=$(find "$OUTBOX" -name '*.json' 2> /dev/null | wc -l)
+  [ "$n" -eq 0 ] || echo "Notifications waiting to be sent: $n"
+}
+
+ack() {
+  rm -f "$ALERT"
+  led normal
+}
+
+case ${1:-} in
+  run) run ;;
+  confirm) confirm ;;
+  notify) exec a733-update-notify ;;
+  test-notify)
+    event test "test notification from $(cat /proc/sys/kernel/hostname)"
+    exec a733-update-notify
+    ;;
+  status | "") status ;;
+  ack) ack ;;
+  *) die "usage: a733-update [status|ack|run|confirm|notify|test-notify]" ;;
+esac

@@ -112,3 +112,44 @@ jobs:
             --generate-notes \
             "nixos-a733-vendor-$TAG.img.zst" \
             "nixos-a733-vendor-$TAG.img.zst.sha256"
+
+  # The release pointer the boards read (modules/update.nix): an OCI
+  # artifact on GHCR with the version, this commit's source and the source
+  # of its nixpkgs, tagged with the version and "latest". Boards pull it
+  # anonymously and never write anything back. Releases from main only.
+  pointer:
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+
+      - name: Pack the sources
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          git archive --format=tar.gz --prefix=source/ -o nixos-a733.tar.gz HEAD
+          nixpkgs=$(nix flake archive --json | jq -r '.inputs.nixpkgs.path')
+          tar -C "$(dirname "$nixpkgs")" --transform "s|^$(basename "$nixpkgs")|source|" \
+            -czf nixpkgs.tar.gz "$(basename "$nixpkgs")"
+          jq -n --arg version "$version" --arg rev "$GITHUB_SHA" \
+            --argjson nixpkgs "$(jq '.nodes.nixpkgs.locked | {rev, narHash}' flake.lock)" \
+            '{version: $version, rev: $rev, nixpkgs: $nixpkgs}' > release.json
+          cat release.json
+          ls -l nixos-a733.tar.gz nixpkgs.tar.gz
+
+      - name: Push to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref="ghcr.io/${GITHUB_REPOSITORY,,}/release"
+          printf '%s' "$GH_TOKEN" | nix run nixpkgs#oras -- login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          nix run nixpkgs#oras -- push "$ref:$VERSION,latest" \
+            --artifact-type application/vnd.nixos-a733.release.v1 \
+            release.json:application/json \
+            nixos-a733.tar.gz:application/gzip \
+            nixpkgs.tar.gz:application/gzip
