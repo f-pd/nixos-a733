@@ -2605,6 +2605,12 @@
       "stack": "a733-sd-slot-emmc"
     },
     {
+      "file": "a733-clk-sunxi-ng-a733-cpu-change-the-dsu-rate-in-place.patch",
+      "layer": "base",
+      "origin": "this repository, after the vendor kernel: https://github.com/orangepi-xunlong/linux-orangepi/blob/orange-pi-6.6-sun60iw2/bsp/drivers/clk/sunxi-ng/ccu-sun60iw2-cpupll.c",
+      "description": "clk: sunxi-ng: a733-cpu: Change the DSU rate in place"
+    },
+    {
       "file": "0373-a733-ccu-audio-rates--clk-sunxi-ng-a733-add-a-pll_audio0-point-for-32-khz-and-192-khz.patch",
       "layer": "optional",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-ccu-audio-rates/clk-sunxi-ng-a733-add-a-pll_audio0-point-for-32-khz-and-192-khz.patch",
@@ -2654,6 +2660,18 @@
       "layer": "board",
       "origin": "this repository",
       "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Add the Wi-Fi and Bluetooth module"
+    },
+    {
+      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-use-the-dsu-operating-points.patch",
+      "layer": "board",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Use the DSU operating points"
+    },
+    {
+      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-use-the-microsd-card-detect.patch",
+      "layer": "board",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Use the microSD card detect"
     }
   ]
 }
