@@ -90,7 +90,7 @@ All settings use `lib.mkDefault` (nixos-hardware rule).
 - Target chain: U-Boot SPL with our own DRAM init, BL31 from TF-A source, U-Boot with EFI and extlinux. One output file, written at sector 256. No vendor code runs on the ARM cores: no boot0, no `ddr.bin`. One vendor binary remains, the training firmware that runs inside the DRAM PHY (`docs/dram-init-spec.md`): the build cuts it out of boot0, and nothing that holds it is published (§5).
 - State (2026-11-13): the chain builds in CI from `bootloader/` and its image layout is checked; run on a Zero 3W over FEL up to the kernel's root mount, not yet from a card. Bases, layout and open points: `docs/boot-chain-bases.md`. First session with the board: `docs/bring-up.md`, results in `docs/bring-up-results.md`.
 - DRAM init is written here, after studying how the two existing ones work: Orange Pi's boot0 (known to train this board) and Radxa's `ddr.bin`. Both are study material only (§5).
-- Needs a Zero 3W port: U-Boot defconfig + board DTS (SD on `mmc0`, UART0, USB). The port is our own code: the out-of-tree TF-A and U-Boot patches are a reference, not an import (D7).
+- Needs a Zero 3W port: U-Boot defconfig + board DTS (SD on `mmc0`, UART0, USB). The port starts from the TF-A and U-Boot patches of `f-pd/a733-bootchain`, a fork of `DockSeed/a733-bootchain` (D7).
 - There is no boot0 fallback: a chain that ships Orange Pi's boot0 is not an option for the mainline variants.
 - Bring-up is done over **FEL** (USB) and from a spare SD card. The board boots from SD first, so a bad firmware cannot brick it.
 - The vendor image stays on a second card as reference and recovery.
@@ -198,7 +198,7 @@ Backlog, outside the phases:
   - Needs HDMI output on the track in use, which has not been tried on the board and is expected to need fixing (phase 5).
   - On the serial console the header may scroll away: serial is for diagnosis and testing only.
 - **DSU frequency scaling.** The cores scale (DCDC5 and DCDC3 are named, the SoC's tables are used), but the DSU stays at the 780 MHz the boot firmware sets. With the DSU driver, a relock of its PLL parked on `pll-periph0-600m` stops the SoC on the Zero 3W, and at 910 MHz on the lowest voltage of VDD-CPUL two cores locked up within seconds (2026-12-12), though the DSU table gives that point 800 mV for speed bin 5. Needed: the voltage each DSU point needs on this die, and a park on the oscillator during a relock.
-- **CPU idle states (PSCI `CPU_SUSPEND` in BL31).** Our BL31 has no core power-down, so the kernel's idle state is unusable and idle cores only wait for an interrupt. Not started. Known from the DockSeed set, as a reference only (D7): the cores sit behind Arm PPUs in the block at `0x07050000`, and the boot core must be set to restart in AArch64 or its first wake runs the boot ROM under the running kernel.
+- **CPU idle states (PSCI `CPU_SUSPEND` in BL31).** Our BL31 has no core power-down, so the kernel's idle state is unusable and idle cores only wait for an interrupt. Not started. The DockSeed set has it, to be taken from `f-pd/a733-bootchain` (D7): the cores sit behind Arm PPUs in the block at `0x07050000`, and the boot core must be set to restart in AArch64 or its first wake runs the boot ROM under the running kernel.
 - **Suspend to RAM: reverse engineering of the E902 firmware.** System suspend needs the closed firmware of the E902 coprocessor (§1). To be studied the way boot0 and `ddr.bin` were for DRAM init. Not started.
 
 ---
@@ -226,7 +226,7 @@ Backlog, outside the phases:
 - [x] **D3 Root location.** Decided 2026-11-13: root on the SD card. Root on NVMe may come later; it is not expected.
 - [x] **D4 Forge and CI.** Decided 2026-11-13: stay on GitHub and GitHub Actions. No migration.
 - [x] **D5 Repo name.** `nixos-a733`.
-- [x] **D7 Boot chain patches.** Decided 2026-11-13: the Radxa and DockSeed TF-A and U-Boot patches are a reference for writing our own port and are not imported. Once ours exist they are dropped; they are still watched for security fixes that concern the hardware.
+- [x] **D7 Open code is forked, blobs are not used.** Decided 2026-11-13, amended 2026-12-13: source code under an open licence, from the vendor (Orange Pi, Radxa, Allwinner) or the community, is forked under `f-pd` and ported, not rewritten. Only binary blobs are kept out. Forks keep the upstream history unchanged. `DockSeed/a733-bootchain` is forked as `f-pd/a733-bootchain`, and its TF-A and U-Boot patches are the base for our port. (Until 2026-12-13 these patches were a reference only.)
 - [x] **D6 Services of the host.** Decided 2026-11-13: AdGuard Home for filtering, Unbound behind it with DoT and DoH upstreams only, a Tor bridge or relay, Home Assistant, Frigate. They live in the host configuration (§1).
 - [x] Flavors: NixOS only. Debian and Talos dropped.
 - [x] Kernel: two tracks, `lts` and `latest`, both with A733 patches. No vendor kernel.

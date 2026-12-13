@@ -14,7 +14,8 @@ One file, `u-boot-sunxi-with-spl.bin`, at 128 KiB on the card.
 ## Bases
 
 The maintainer's rule: the most reliable existing branch is the base, our own patches go on
-top, and third-party patch sets are read, not imported (D7).
+top. Until 2026-12-13 third-party patch sets were read, not imported; since then open code is
+forked and only blobs are kept out (D7), so the DockSeed set is taken from `f-pd/a733-bootchain`.
 
 ### U-Boot: `radxa/u-boot`, branch `u-boot-dlan17`, `d79733d67cc5`
 
