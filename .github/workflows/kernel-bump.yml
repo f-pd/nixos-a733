@@ -1,8 +1,9 @@
 name: kernel-bump
 
 # Nightly: pin the newest kernel.org release on which the A733 base patches
-# apply in kernel/version.json on develop, and make sure develop gets a full
-# build after every pin change. See ci/kernel-bump.sh for how the release is
+# apply in kernel/version.json on develop, move nixpkgs to the head of the
+# branch flake.nix follows, and make sure develop gets a full build after
+# every change. See ci/kernel-bump.sh for how the release is
 # chosen.
 on:
   schedule:
@@ -54,6 +55,21 @@ jobs:
           git add kernel/version.json README.md
           git commit -m "chore(kernel): bump to $VERSION"
           git push origin develop
+
+      # Security fixes of the userspace reach the boards only when the lock
+      # moves: follow the nixpkgs branch of flake.nix every night too.
+      - name: Bump nixpkgs
+        run: |
+          git config user.name "Alessio Corsi"
+          git config user.email "alessio.corsi@gmail.com"
+          git pull -q --ff-only origin develop
+          nix flake update nixpkgs
+          if ! git diff --quiet flake.lock; then
+            rev=$(jq -r .nodes.nixpkgs.locked.rev flake.lock)
+            git add flake.lock
+            git commit -m "chore(nixpkgs): bump to ${rev:0:12}"
+            git push origin develop
+          fi
 
       # Pushes made with the workflow token do not trigger workflows, so the
       # build is started explicitly; this also catches a build that a
