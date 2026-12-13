@@ -6,18 +6,18 @@ commit history.
 
 ## DSU frequency scaling: test on the board
 
-The DSU's PLL now changes rate in place with linear frequency modulation,
-as the vendor kernel does (patch `a733-clk-sunxi-ng-a733-cpu-change-the-dsu-rate-in-place`),
-instead of parking the DSU during a relock. The Zero 3W uses the DSU
-table again, on VDD-CPUL, with the AXI divider left as the boot firmware
-set it. The voltages are the vendor's: no characterization planned.
+The DSU's PLL changes rate in place with linear frequency modulation, as
+the vendor kernel's clock driver would (patch
+`a733-clk-sunxi-ng-a733-cpu-change-the-dsu-rate-in-place`), N rising one
+step at a time. Stepping it by hand on the board (speed bin 5) found a
+ceiling that follows the voltage: 858 MHz runs and 884 MHz hangs at
+800 mV, 962 MHz runs and 988 MHz hangs at 950 mV, whatever the AXI
+divider. The vendor kernel never scales the DSU (it stays at 780 MHz), so
+the SoC table's upper points were never run. The Zero 3W keeps the points
+up to 780 MHz at 800 mV and 910 MHz at 950 mV.
 
-Earlier on the board (2026-12-12, speed bin 5): a relock parked on
-`pll-periph0-600m` stopped the SoC at once, and at 910 MHz, reached
-through a park on the oscillator, two cores locked up within seconds.
-
-To do: boot, check that the CPU CCU reports the in-place DSU, step the
-CPUs over their points under a stress load, and watch the DSU follow.
+To do: boot, step the CPUs over their points under a stress load, hot,
+and watch the DSU follow between 780 and 910 MHz without a hang.
 
 ## GPU and NPU: test on the board
 
