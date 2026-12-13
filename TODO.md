@@ -4,31 +4,20 @@ Open work on the board, in order of priority. Items leave this file when
 they are done; the record of what was found stays in `docs/` and in the
 commit history.
 
-## DSU frequency scaling
+## DSU frequency scaling: test on the board
 
-The cores scale, but the DSU (the cluster's shared L3 and interconnect)
-stays at the 780 MHz the boot firmware sets: the Zero 3W device tree gives
-it no operating points.
+The DSU's PLL now changes rate in place with linear frequency modulation,
+as the vendor kernel does (patch `a733-clk-sunxi-ng-a733-cpu-change-the-dsu-rate-in-place`),
+instead of parking the DSU during a relock. The Zero 3W uses the DSU
+table again, on VDD-CPUL, with the AXI divider left as the boot firmware
+set it. The voltages are the vendor's: no characterization planned.
 
-What the board showed (2026-12-12, speed bin 5):
+Earlier on the board (2026-12-12, speed bin 5): a relock parked on
+`pll-periph0-600m` stopped the SoC at once, and at 910 MHz, reached
+through a park on the oscillator, two cores locked up within seconds.
 
-- The DSU driver with the 780 MHz point alone runs, with or without the
-  AXI divider change.
-- A relock of the DSU's PLL while the DSU is parked on `pll-periph0-600m`
-  stops the SoC at once, with no output.
-- Parked on the oscillator (`cpu-slow`), the relock runs.
-- At 910 MHz on 800 mV, the voltage the DSU table gives that point for
-  bin 5, two cores locked up within seconds (hard lockup, RCU stalls).
-
-To do:
-
-1. Park the DSU on the oscillator during a relock: a property on the
-   CPU clock controller, chosen per board.
-2. Measure, point by point, the lowest voltage on VDD-CPUL (DCDC5) at
-   which the DSU stays stable under a stress load, and add a margin.
-   Never go above the vendor's maximum for the rail.
-3. Give the Zero 3W its own DSU table with those voltages, and turn the
-   DSU driver back on.
+To do: boot, check that the CPU CCU reports the in-place DSU, step the
+CPUs over their points under a stress load, and watch the DSU follow.
 
 ## Automatic updates and security
 
@@ -51,11 +40,12 @@ controller is hidden from `bluetoothctl`) and the UART flow control.
 The PCIe controller is on in the device tree and untested on the board:
 check the link and the drive behind the expansion module.
 
-## microSD card detect
+## microSD card detect: test on the board
 
-PF6 never reports a card, so the slot is polled (`broken-cd`). Find out
-why (pin bias, the transistor stage on sheet 12, the pin's function) and
-go back to `cd-gpios`.
+`cd-gpios` on PF6 is back, with the pin's pull-up the vendor device tree
+asks for: the transistor stage on sheet 12 only pulls the pin down. To
+do: boot with the card and check that it is detected, then pull and
+insert it.
 
 ## Boot time
 
