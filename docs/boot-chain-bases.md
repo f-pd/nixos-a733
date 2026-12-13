@@ -175,12 +175,15 @@ drivers ported from the kernel patches: not done.
 
 ## Watchdog
 
-`SPEC.md` 3.3 says U-Boot hands a running watchdog to Linux. That described the DockSeed
-chain, which has a patch to start it. The base tree does not start the watchdog
-(`WATCHDOG_AUTOSTART` is off for sunxi) and our port leaves it that way for bring-up: a
-board that resets 16 s into a boot that is being debugged over serial helps nobody. When the
-kernel device tree drives `WDT_CPUS`, turning the autostart on is one line in the defconfig;
-until then the chain hands over no running watchdog.
+`SPEC.md` 3.3 says U-Boot hands a running watchdog to Linux. The base tree does not start
+the watchdog (`WATCHDOG_AUTOSTART` is off for sunxi); our patch 0007 turns the autostart on
+and moves it from WDT0 to WDT_CPUS (`watchdog@7021000`), the watchdog the kernel device tree
+drives, as the Cubie A7S patches of `f-pd/a733-bootchain` do. WDT0 is disabled in U-Boot's
+device tree because it does not reliably reset the SoC.
+
+The timeout is 16 s. The kernel's `sunxi_wdt` is built in and keeps a watchdog it finds
+running, and systemd feeds it from userspace. To debug at the U-Boot prompt without a reset,
+`wdt dev watchdog@7021000` then `wdt stop`.
 
 ## Verification without the board
 

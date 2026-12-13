@@ -96,6 +96,14 @@ in
     boot.loader.grub.enable = lib.mkDefault false;
     boot.loader.generic-extlinux-compatible.enable = lib.mkDefault true;
 
+    # U-Boot starts WDT_CPUS and the kernel keeps it running; systemd feeds
+    # it from here on. A hung system resets after 30 s, a hung reboot after
+    # 10 minutes.
+    systemd.settings.Manager = {
+      RuntimeWatchdogSec = lib.mkDefault "30s";
+      RebootWatchdogSec = lib.mkDefault "10min";
+    };
+
     boot.initrd.availableKernelModules = [
       "mmc_block"
       "usb_storage"
