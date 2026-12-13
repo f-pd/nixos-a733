@@ -19,6 +19,23 @@ through a park on the oscillator, two cores locked up within seconds.
 To do: boot, check that the CPU CCU reports the in-place DSU, step the
 CPUs over their points under a stress load, and watch the DSU follow.
 
+## GPU and NPU: test on the board
+
+The PowerVR BXM-4-64 is on (board patch `zero3w-...-enable-the-gpu`: DCDC4
+at 960 mV, 1008 MHz) with Imagination's firmware `rogue_36.56.104.183_v1.fw`
+(`gpu/`, not yet in upstream linux-firmware; its hash is pinned from a third
+party and has to be checked once on a machine that reaches
+gitlab.freedesktop.org). The NPU runs through etnaviv and Mesa's Teflon.
+The generic image has `a733-bench` and `a733-npu-bench`
+(`modules/bench.nix`).
+
+To do: boot, check that `powervr` loads its firmware and `etnaviv` finds
+the NPU, then run `a733-bench`: vulkaninfo, vkmark, glmark2 (OpenGL ES
+through Zink), clpeak (Rusticl on Zink), and MobileNet on the CPU and on
+the NPU. Mesa's PowerVR Vulkan driver is experimental and Teflon's support
+for this NPU is unknown: record what fails. The vendor kernel's GPU
+firmware is for pvrsrvkm and does not load here.
+
 ## Automatic updates and security
 
 The board must stay safe once installed, before any service of its own

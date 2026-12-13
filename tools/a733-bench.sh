@@ -4,6 +4,8 @@
 # only when its tool is there and prints one result line; nothing is skipped
 # silently. On Debian:
 #   apt install sysbench fio clinfo clpeak vulkan-tools gstreamer1.0-tools
+# On NixOS, a733-npu-bench runs a quantized MobileNet on the CPU and on the
+# NPU (Mesa Teflon).
 # Usage: a733-bench [output file]   (default: a733-bench-<host>-<date>.txt)
 set -u
 
@@ -27,7 +29,7 @@ for p in /sys/devices/system/cpu/cpufreq/policy*; do
 done
 
 section "drivers loaded"
-for m in pvrsrvkm aic8800_fdrv aic8800_btlpm aw_nna_vip; do
+for m in pvrsrvkm powervr etnaviv aic8800_fdrv aic8800_btlpm aw_nna_vip; do
   if [ -e "/sys/module/$m" ]; then echo "$m yes"; else echo "$m no"; fi
 done
 ls /dev/dri /dev/cedar_dev 2> /dev/null || true
@@ -55,6 +57,19 @@ section "gpu: vulkan"
 if have vulkaninfo; then
   vulkaninfo --summary 2> /dev/null | grep -E 'deviceName|driverInfo|apiVersion' || echo "no Vulkan device"
 else skip "vulkaninfo"; fi
+
+section "gpu: vulkan, vkmark"
+if have vkmark; then
+  # No display needed; the score is the last line.
+  timeout 300 vkmark --winsys headless 2>&1 | grep -E 'Device|Driver|vkmark Score|scene' | tail -20 || echo "vkmark failed"
+else skip "vkmark"; fi
+
+section "gpu: opengl es, glmark2"
+if have glmark2-es2-gbm; then
+  # Off screen through GBM, no display needed; OpenGL ES through Zink on
+  # mainline.
+  timeout 300 glmark2-es2-gbm 2>&1 | grep -E 'GL_RENDERER|GL_VERSION|glmark2 Score' || echo "glmark2 failed"
+else skip "glmark2-es2-gbm"; fi
 
 section "gpu: opencl"
 if have clinfo; then
@@ -84,6 +99,11 @@ if have vpm_run; then
   (cd "$d" && vpm_run sample.txt 2>&1 | grep -iE 'time|fps|profil' | head -5)
   rm -rf "$d"
 else skip "vpm_run"; fi
+
+section "npu: mesa teflon, mobilenet v1 quant"
+if have a733-npu-bench; then
+  timeout 600 a733-npu-bench 2>&1 | tail -6
+else skip "a733-npu-bench"; fi
 
 section "after the run"
 for z in /sys/class/thermal/thermal_zone*; do
