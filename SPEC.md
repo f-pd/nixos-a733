@@ -95,7 +95,7 @@ All settings use `lib.mkDefault` (nixos-hardware rule).
 - Bring-up is done over **FEL** (USB) and from a spare SD card. The board boots from SD first, so a bad firmware cannot brick it.
 - The vendor image stays on a second card as reference and recovery.
 - Firmware is not updated automatically. `nix build .#firmware` plus an explicit flash command.
-- Watchdog: the chain as built does not start it, so nothing running is handed to Linux during bring-up. For an always-on box it is to be started by U-Boot once the kernel device tree drives `WDT_CPUS`; from then on a kernel that does not drive it resets about 16 s into boot.
+- Watchdog: U-Boot starts `WDT_CPUS` (16 s) and hands it over running; the kernel driver is built in and keeps it, and systemd feeds it (`RuntimeWatchdogSec` 30 s, `RebootWatchdogSec` 10 min). A kernel that does not drive `WDT_CPUS` resets about 16 s into boot; at the U-Boot prompt `wdt dev watchdog@7021000` and `wdt stop` stop it.
 - BL31 runs from the first 256 KiB of DRAM: the kernel device tree must reserve `0x40000000` to `0x40040000`.
 
 ### 3.4 Disk image (disko)

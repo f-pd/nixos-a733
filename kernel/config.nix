@@ -33,7 +33,7 @@ with lib.kernel;
   PCIE_SUN60I_A733 = yes;
 
   # The rest of the board, as modules: USB 2 and 3 with their PHYs, the
-  # Type-C controller of the Zero 3W, the PCIe PHY, PWM, the watchdog.
+  # Type-C controller of the Zero 3W, the PCIe PHY, PWM.
   PHY_SUN4I_USB = module;
   USB_MUSB_SUNXI = module;
   PHY_SUN60I_A733_USB2 = module;
@@ -45,5 +45,8 @@ with lib.kernel;
   TYPEC_TCPM = module;
   TYPEC_FUSB302 = module;
   PWM_SUN8I = module;
-  SUNXI_WATCHDOG = module;
+
+  # Built in: U-Boot hands over WDT_CPUS running with 16 s on it, and the
+  # driver has to take it over before the root is mounted.
+  SUNXI_WATCHDOG = yes;
 }
