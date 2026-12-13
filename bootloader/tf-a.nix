@@ -12,7 +12,12 @@
 let
   src = (lib.importJSON ./sources.json).tf-a;
   series = fetchFromGitHub {
-    inherit (src.series) owner repo rev hash;
+    inherit (src.series)
+      owner
+      repo
+      rev
+      hash
+      ;
   };
 in
 buildArmTrustedFirmware {

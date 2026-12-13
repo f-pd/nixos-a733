@@ -15,7 +15,12 @@
 let
   src = (lib.importJSON ./sources.json).u-boot;
   series = fetchFromGitHub {
-    inherit (src.series) owner repo rev hash;
+    inherit (src.series)
+      owner
+      repo
+      rev
+      hash
+      ;
   };
 in
 (buildUBoot {
