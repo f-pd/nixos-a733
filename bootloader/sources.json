@@ -3,6 +3,7 @@
     "comment": "Trusted Firmware-A with the A733 platform: upstream TF-A at the commit f-pd/a733-bootchain builds on, the TF-A series of that fork (a fork of DockSeed/a733-bootchain, kept unchanged), then our patches. See docs/boot-chain-bases.md.",
     "owner": "TrustedFirmware-A",
     "repo": "trusted-firmware-a",
+    "branch": "master",
     "rev": "3d425f4f459820a44d24b23464dbc09d6baab7bb",
     "hash": "sha256-l+lMLrVAZNicwAEQcNxR0GYPWQgOSNPW6ZhTQcyRCOc=",
     "platform": "sun60i_a733",
