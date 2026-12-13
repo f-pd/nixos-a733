@@ -198,7 +198,7 @@ Backlog, outside the phases:
   - Needs HDMI output on the track in use, which has not been tried on the board and is expected to need fixing (phase 5).
   - On the serial console the header may scroll away: serial is for diagnosis and testing only.
 - **DSU frequency scaling.** The cores scale (DCDC5 and DCDC3 are named, the SoC's tables are used), but the DSU stays at the 780 MHz the boot firmware sets. With the DSU driver, a relock of its PLL parked on `pll-periph0-600m` stops the SoC on the Zero 3W, and at 910 MHz on the lowest voltage of VDD-CPUL two cores locked up within seconds (2026-12-12), though the DSU table gives that point 800 mV for speed bin 5. Needed: the voltage each DSU point needs on this die, and a park on the oscillator during a relock.
-- **CPU idle states (PSCI `CPU_SUSPEND` in BL31).** Our BL31 has no core power-down, so the kernel's idle state is unusable and idle cores only wait for an interrupt. Not started. The DockSeed set has it, to be taken from `f-pd/a733-bootchain` (D7): the cores sit behind Arm PPUs in the block at `0x07050000`, and the boot core must be set to restart in AArch64 or its first wake runs the boot ROM under the running kernel.
+- **CPU idle states (PSCI `CPU_SUSPEND` in BL31).** Taken from `f-pd/a733-bootchain` (2026-12-13, D7): native core power-down through the Arm PPUs, with the kernel's core idle states of the DockSeed stack. To be run on the board.
 - **Suspend to RAM: reverse engineering of the E902 firmware.** System suspend needs the closed firmware of the E902 coprocessor (§1). To be studied the way boot0 and `ddr.bin` were for DRAM init. Not started.
 
 ---
