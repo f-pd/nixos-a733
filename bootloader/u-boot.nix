@@ -14,6 +14,9 @@
 }:
 let
   src = (lib.importJSON ./sources.json).u-boot;
+  series = fetchFromGitHub {
+    inherit (src.series) owner repo rev hash;
+  };
 in
 (buildUBoot {
   inherit (src) defconfig;
@@ -22,7 +25,11 @@ in
     inherit (src) owner repo;
     inherit (src) rev hash;
   };
-  extraPatches = map (patch: ./patches/u-boot + "/${patch}") src.patches;
+  # Ours first (the board and the DRAM library), then the SoC patches of
+  # f-pd/a733-bootchain that fit this tree.
+  extraPatches =
+    map (patch: ./patches/u-boot + "/${patch}") src.patches
+    ++ map (patch: "${series}/${src.series.dir}/${patch}") src.series.patches;
   extraMakeFlags = [
     "BL31=${tf-a}/bl31.bin"
     "A733_DRAM_PAYLOAD=${dramPayload}/a733-dram-payload.bin"
