@@ -8,11 +8,18 @@ This repository is generic: it holds no host configuration. A host imports the
 modules below from its own flake and builds its own image.
 
 > Status: the vendor variant (the manufacturer's kernel, boot chain, firmware
-> and drivers) builds and is published under Releases. The mainline variants
-> build in CI and have not run on a board yet: the open boot chain (U-Boot
-> SPL with our own DRAM init, TF-A, U-Boot), and the latest stable Linux with a vendored
-> A733 patch stack and a device tree for the board written from its
-> schematic. See [docs/boot-chain-bases.md](docs/boot-chain-bases.md),
+> and drivers) builds and is published under Releases. The mainline variant
+> runs on the Orange Pi Zero 3W: the open boot chain (U-Boot SPL with our own
+> DRAM init, TF-A, U-Boot) boots the latest stable Linux with a vendored A733
+> patch stack from the microSD card to the login prompt. On the board:
+>
+> - the CPU cores scale (DVFS); the DSU stays at 780 MHz;
+> - Wi-Fi works with the open AIC8800D80 driver (5 GHz, Wi-Fi 6, DHCP), with
+>   the chip's firmware from linux-firmware;
+> - Bluetooth does not work yet: the controller does not show up;
+> - PCIe/NVMe, card detect and automatic updates are open.
+>
+> See [TODO.md](TODO.md), [docs/boot-chain-bases.md](docs/boot-chain-bases.md),
 > [docs/kernel-zero3w.md](docs/kernel-zero3w.md) and
 > [docs/bring-up.md](docs/bring-up.md).
 
@@ -22,7 +29,7 @@ modules below from its own flake and builds its own image.
 [![build](https://img.shields.io/github/actions/workflow/status/f-pd/nixos-a733/build.yml?branch=develop&label=develop%20build)](https://github.com/f-pd/nixos-a733/actions/workflows/build.yml)
 
 <!-- versions:start -->
-nixos-a733 **0.4.5**. These tables are written by `ci/readme-versions.py`
+nixos-a733 **0.4.6**. These tables are written by `ci/readme-versions.py`
 from the files that pin each component, so they always match the branch they
 are on: on `main` the latest release, on
 [`develop`](https://github.com/f-pd/nixos-a733/blob/develop/README.md#builds) what the
@@ -36,9 +43,9 @@ Built in CI, not yet run on a board.
 |-----------|---------|--------|
 | NixOS (nixpkgs) | `nixos-unstable` of 2026-11-05 | [`f9a75f4`](https://github.com/NixOS/nixpkgs/commit/f9a75f41be3a74eab55d3a7679d34ad6cc0da977) |
 | Linux, latest stable | [7.3.8](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.8) | kernel.org, `kernel/version.json`, moved nightly by `kernel-bump` |
-| A733 patches | 242 base, 133 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
-| TF-A | [`f4c0b0d`](https://github.com/dlan17/trusted-firmware-a/commit/f4c0b0dba78a2d9916154c130979992caa3f3156) + 2 patches | [`dlan17/trusted-firmware-a`](https://github.com/dlan17/trusted-firmware-a/tree/A733) `A733` |
-| U-Boot | [`d79733d`](https://github.com/radxa/u-boot/commit/d79733d67cc54120a7897f7dba9cb84611acfb4c) + 5 patches | [`radxa/u-boot`](https://github.com/radxa/u-boot/tree/u-boot-dlan17) `u-boot-dlan17` |
+| A733 patches | 243 base, 133 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
+| TF-A | [`3d425f4`](https://github.com/TrustedFirmware-A/trusted-firmware-a/commit/3d425f4f459820a44d24b23464dbc09d6baab7bb) + 18 patches | [`TrustedFirmware-A/trusted-firmware-a`](https://github.com/TrustedFirmware-A/trusted-firmware-a/tree/master) `master` |
+| U-Boot | [`d79733d`](https://github.com/radxa/u-boot/commit/d79733d67cc54120a7897f7dba9cb84611acfb4c) + 10 patches | [`radxa/u-boot`](https://github.com/radxa/u-boot/tree/u-boot-dlan17) `u-boot-dlan17` |
 | Wi-Fi/BT driver (AIC8800D80) | RFC v3 @ [`c4a462f`](https://github.com/tcmichals/cubie-a5e/commit/c4a462f440769905c49ee48abb241afec39bbf7a) + 3 patches | [`tcmichals/cubie-a5e`](https://github.com/tcmichals/cubie-a5e/tree/c4a462f440769905c49ee48abb241afec39bbf7a/aic8800-rfcv3) `aic8800-rfcv3` |
 | Wi-Fi/BT firmware (aic8800d80) | [`20261124`](https://gitlab.com/kernel-firmware/linux-firmware/-/tree/20261124/aic/aic8800d80) | [`linux-firmware`](https://gitlab.com/kernel-firmware/linux-firmware), `LICENSE.aic` |
 
@@ -163,8 +170,8 @@ Ready SD images are on the
 
 <!-- download:start -->
 ```
-sha256sum -c nixos-a733-vendor-v0.4.5.img.zst.sha256
-zstd -dc nixos-a733-vendor-v0.4.5.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-vendor-v0.4.6.img.zst.sha256
+zstd -dc nixos-a733-vendor-v0.4.6.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 <!-- download:end -->
 

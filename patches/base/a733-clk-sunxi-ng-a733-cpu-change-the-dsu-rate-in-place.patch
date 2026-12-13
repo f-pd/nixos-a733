@@ -1,0 +1,255 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sun, 13 Dec 2026 15:10:00 +0100
+Subject: [PATCH] clk: sunxi-ng: a733-cpu: Change the DSU rate in place
+
+A change of the DSU rate parks the DSU while its PLL relocks. On the
+Orange Pi Zero 3W a park on pll-periph0-600m stops the SoC at once, and
+at 910 MHz, reached through a park on the oscillator, two cores locked
+up within seconds, at the voltage the vendor runs that point at.
+
+The vendor kernel never parks the DSU (ccu-sun60iw2-cpupll.c in
+orangepi-xunlong/linux-orangepi, branch orange-pi-6.6-sun60iw2). Its
+probe turns on linear frequency modulation on the CPU PLLs: the
+triangular pattern in PAT0, LFM_EN in PAT1, and LFM at 1.125 MHz/us.
+A rate change then writes N with the update bit, and the PLL glides to
+the new rate while the DSU keeps running from it; a larger post-divider
+is written before N, a smaller one after.
+
+Do the same for the DSU's PLL: turn LFM on in probe, change its rate in
+place, and register no park notifier for the DSU. If LFM cannot be
+turned on, probe ends without clocks, as an in-place change would then
+be a relock under the running DSU. The core clusters keep their park.
+---
+
+
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpu.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpu.c
+@@ -61,6 +61,11 @@
+ #define SUN60I_A733_CPU_DSU_CLK_REG	0x301c
+ #define SUN60I_A733_CPU_SLOW_CLK_REG	0x3034
+ 
++/* Pattern and linear frequency modulation registers, from a PLL's own */
++#define PLL_PAT0_OFF		0x04
++#define PLL_PAT1_OFF		0x08
++#define PLL_LFM_OFF		0x18
++
+ #define PLL_ENABLE		BIT(31)
+ #define PLL_LDO_ENABLE		BIT(30)
+ #define PLL_LOCK_ENABLE		BIT(29)
+@@ -82,6 +87,18 @@
+ #define CPU_CLK_EXT_DIVP_MASK	GENMASK(17, 16)
+ #define CPU_SLOW_CLK_SEL_MASK	GENMASK(1, 0)
+ 
++/*
++ * Linear frequency modulation: with it on, a new N makes the PLL glide to
++ * the new rate at the set slope instead of relocking, and the PLL keeps
++ * clocking its mux meanwhile. Values of the vendor kernel
++ * (ccu-sun60iw2-cpupll.c): the triangular pattern, LFM on, 1.125 MHz/us.
++ */
++#define PLL_PAT0_TRIANGULAR	(BIT(30) | BIT(29))
++#define PLL_PAT1_LFM_EN		BIT(31)
++#define PLL_LFM_ENABLE		BIT(31)
++#define PLL_LFM_SLOPE		BIT(8)
++#define PLL_LFM_BIT0		BIT(0)
++
+ /*
+  * VCO range of the linear PLLs. With P = M0 = M1 = 1 the VCO runs at
+  * input * N, and N is searched only inside this range.
+@@ -103,8 +120,6 @@
+ /* Mux indices are the encodings */
+ #define CPU_MUX_SLOW		0
+ #define CPU_CORE_MUX_BACK	5
+-#define CPU_DSU_MUX_PERI0_600M	5
+-#define CPU_DSU_PARK_RATE	600000000UL
+ 
+ /*
+  * Operating points that the core clusters and the DSU run at the lowest
+@@ -396,6 +411,68 @@ static int sun60i_a733_cpu_pll_set_rate(struct clk_hw *hw, unsigned long rate,
+ 	return 0;
+ }
+ 
++/*
++ * The DSU's PLL changes rate in place, as the vendor kernel does it: with
++ * LFM on (sun60i_a733_cpu_dsu_lfm()), N is written with the update bit and
++ * the PLL glides to the new rate while the DSU keeps running from it. The
++ * mux is never moved and the output gate stays open. A larger EXT_DIVP is
++ * written before N and a smaller one after, so the DSU never runs above
++ * the higher of the old and the new rate.
++ *
++ * The DSU clocks the L3 and the snoop filter of every core. On the Orange
++ * Pi Zero 3W a park on pll-periph0-600m stopped the SoC at once, and at
++ * 910 MHz, reached through a park on the oscillator, two cores locked up
++ * within seconds.
++ */
++static int sun60i_a733_cpu_pll_set_rate_in_place(struct clk_hw *hw,
++						 unsigned long rate,
++						 unsigned long parent_rate)
++{
++	struct sun60i_a733_cpu_pll *pll = hw_to_sun60i_a733_cpu_pll(hw);
++	struct ccu_common *common = &pll->common;
++	void __iomem *addr = common->base + common->reg;
++	struct sun60i_a733_cpu_pll_cfg cfg;
++	u32 old_divp, new_divp, reg;
++	int ret;
++
++	if (!sun60i_a733_cpu_pll_find(parent_rate, rate, &cfg))
++		return -EINVAL;
++
++	old_divp = FIELD_GET(CPU_CLK_EXT_DIVP_MASK,
++			     readl(common->base + pll->divp_reg));
++	new_divp = ilog2(cfg.divp);
++
++	if (new_divp > old_divp)
++		sun60i_a733_cpu_rmw(common, pll->divp_reg, CPU_CLK_EXT_DIVP_MASK,
++				    FIELD_PREP(CPU_CLK_EXT_DIVP_MASK, new_divp));
++
++	/* N, and P = M0 = M1 = 1: each field holds the value minus one */
++	sun60i_a733_cpu_rmw(common, common->reg,
++			    PLL_N_MASK | PLL_M0_MASK | PLL_P_MASK |
++			    PLL_M1_MASK | PLL_UPDATE,
++			    FIELD_PREP(PLL_N_MASK, cfg.n) | PLL_UPDATE);
++	ret = readl_relaxed_poll_timeout_atomic(addr, reg, !(reg & PLL_UPDATE),
++						PLL_POLL_US, PLL_TIMEOUT_US);
++	if (ret) {
++		pr_err("%s: update not taken\n", clk_hw_get_name(hw));
++		return ret;
++	}
++
++	ret = sun60i_a733_cpu_pll_wait_lock(addr);
++	if (ret) {
++		pr_err("%s: no lock\n", clk_hw_get_name(hw));
++		return ret;
++	}
++
++	udelay(PLL_SETTLE_US);
++
++	if (new_divp < old_divp)
++		sun60i_a733_cpu_rmw(common, pll->divp_reg, CPU_CLK_EXT_DIVP_MASK,
++				    FIELD_PREP(CPU_CLK_EXT_DIVP_MASK, new_divp));
++
++	return 0;
++}
++
+ static int sun60i_a733_cpu_pll_enable(struct clk_hw *hw)
+ {
+ 	struct sun60i_a733_cpu_pll *pll = hw_to_sun60i_a733_cpu_pll(hw);
+@@ -427,27 +503,38 @@ static const struct clk_ops sun60i_a733_cpu_pll_ops = {
+ 	.set_rate	= sun60i_a733_cpu_pll_set_rate,
+ };
+ 
++static const struct clk_ops sun60i_a733_cpu_pll_in_place_ops = {
++	.enable		= sun60i_a733_cpu_pll_enable,
++	.disable	= sun60i_a733_cpu_pll_disable,
++	.is_enabled	= sun60i_a733_cpu_pll_is_enabled,
++
++	.recalc_rate	= sun60i_a733_cpu_pll_recalc_rate,
++	.determine_rate	= sun60i_a733_cpu_pll_determine_rate,
++	.set_rate	= sun60i_a733_cpu_pll_set_rate_in_place,
++};
++
+ /*
+  * CLK_IS_CRITICAL: no consumer enables the PLLs, and the cores run from
+  * them, so clk_disable_unused() must not close their output gates.
+  */
+-#define SUN60I_A733_CPU_PLL(_struct, _name, _reg, _clk_reg)		\
++#define SUN60I_A733_CPU_PLL(_struct, _name, _reg, _clk_reg, _ops)	\
+ 	static struct sun60i_a733_cpu_pll _struct = {			\
+ 		.divp_reg	= _clk_reg,				\
+ 		.common		= {					\
+ 			.reg		= _reg,				\
+ 			.hw.init	= CLK_HW_INIT_PARENTS_DATA(_name, hosc,	\
+-						&sun60i_a733_cpu_pll_ops, \
++						_ops,			\
+ 						CLK_IS_CRITICAL),	\
+ 		},							\
+ 	}
+ 
+ SUN60I_A733_CPU_PLL(pll_cpu_l_clk, "pll-cpu-l", SUN60I_A733_PLL_CPU_L_REG,
+-		    SUN60I_A733_CPU_L_CLK_REG);
++		    SUN60I_A733_CPU_L_CLK_REG, &sun60i_a733_cpu_pll_ops);
+ SUN60I_A733_CPU_PLL(pll_cpu_b_clk, "pll-cpu-b", SUN60I_A733_PLL_CPU_B_REG,
+-		    SUN60I_A733_CPU_B_CLK_REG);
++		    SUN60I_A733_CPU_B_CLK_REG, &sun60i_a733_cpu_pll_ops);
+ SUN60I_A733_CPU_PLL(pll_cpu_dsu_clk, "pll-cpu-dsu", SUN60I_A733_PLL_CPU_DSU_REG,
+-		    SUN60I_A733_CPU_DSU_CLK_REG);
++		    SUN60I_A733_CPU_DSU_CLK_REG,
++		    &sun60i_a733_cpu_pll_in_place_ops);
+ 
+ static const struct clk_parent_data cpu_slow_parents[] = {
+ 	{ .fw_name = "hosc" },
+@@ -806,22 +893,39 @@ static void sun60i_a733_cpu_park_on_back(struct device *dev)
+ }
+ 
+ /*
+- * Park the DSU on pll-periph0-600m instead of cpu-slow when it runs at
+- * 600 MHz. probe() holds it enabled, so it cannot be gated under a parked
+- * DSU.
++ * Turns on linear frequency modulation on the DSU's PLL, with the values
++ * and in the order of the vendor kernel's probe (ccu-sun60iw2-cpupll.c):
++ * the triangular pattern, LFM on, the 1.125 MHz/us slope, then one update
++ * and the lock. The PLL keeps clocking the DSU throughout. Without it the
++ * in-place rate change would be a relock under the running DSU, so probe()
++ * ends without clocks if it fails.
+  */
+-static void sun60i_a733_cpu_park_dsu(struct device *dev, struct clk *peri0)
++static int sun60i_a733_cpu_dsu_lfm(struct device *dev, void __iomem *reg)
+ {
+-	unsigned long rate = clk_get_rate(peri0);
++	void __iomem *pll = reg + SUN60I_A733_PLL_CPU_DSU_REG;
++	u32 val;
++	int ret;
+ 
+-	if (rate != CPU_DSU_PARK_RATE) {
+-		dev_info(dev, "pll-periph0-600m at %lu Hz, the DSU parks on cpu-slow\n",
+-			 rate);
+-		return;
+-	}
++	writel(readl(pll + PLL_PAT0_OFF) | PLL_PAT0_TRIANGULAR,
++	       pll + PLL_PAT0_OFF);
++	writel(readl(pll + PLL_PAT1_OFF) | PLL_PAT1_LFM_EN, pll + PLL_PAT1_OFF);
++
++	val = readl(pll + PLL_LFM_OFF);
++	val &= ~PLL_LFM_BIT0;
++	val |= PLL_LFM_ENABLE | PLL_LFM_SLOPE;
++	writel(val, pll + PLL_LFM_OFF);
++
++	writel(readl(pll) | PLL_UPDATE, pll);
++	ret = readl_relaxed_poll_timeout_atomic(pll, val, !(val & PLL_UPDATE),
++						PLL_POLL_US, PLL_TIMEOUT_US);
++	if (!ret)
++		ret = sun60i_a733_cpu_pll_wait_lock(pll);
++	if (ret)
++		return dev_err_probe(dev, ret, "cannot turn on the DSU PLL's LFM\n");
++
++	dev_info(dev, "the DSU changes rate in place, LFM at 1.125 MHz/us\n");
+ 
+-	cpu_dsu_mux_nb.bypass_index = CPU_DSU_MUX_PERI0_600M;
+-	dev_info(dev, "the DSU parks on pll-periph0-600m\n");
++	return 0;
+ }
+ 
+ static int sun60i_a733_cpu_ccu_probe(struct platform_device *pdev)
+@@ -849,14 +953,21 @@ static int sun60i_a733_cpu_ccu_probe(struct platform_device *pdev)
+ 		return dev_err_probe(dev, PTR_ERR(peri0),
+ 				     "cannot enable pll-periph0-600m\n");
+ 
++	ret = sun60i_a733_cpu_dsu_lfm(dev, reg);
++	if (ret)
++		return ret;
++
+ 	ret = sun60i_a733_cpu_register_clks(dev, reg);
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "cannot register the clocks\n");
+ 
+ 	sun60i_a733_cpu_park_on_back(dev);
+-	sun60i_a733_cpu_park_dsu(dev, peri0);
+ 
+ 	for (i = 0; i < ARRAY_SIZE(sun60i_a733_cpu_clusters); i++) {
++		/* The DSU is never parked: its PLL changes rate in place */
++		if (sun60i_a733_cpu_clusters[i].pll == &pll_cpu_dsu_clk.common.hw)
++			continue;
++
+ 		ret = sun60i_a733_cpu_register_nb(dev,
+ 						  &sun60i_a733_cpu_clusters[i]);
+ 		if (ret)
