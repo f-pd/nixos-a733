@@ -26,8 +26,8 @@ at 960 mV, 1008 MHz) with Imagination's firmware `rogue_36.56.104.183_v1.fw`
 (`gpu/`, not yet in upstream linux-firmware; its hash is pinned from a third
 party and has to be checked once on a machine that reaches
 gitlab.freedesktop.org). The NPU runs through etnaviv and Mesa's Teflon.
-The generic image has `a733-bench` (`modules/bench.nix`); the NPU part,
-`a733-npu-bench`, waits for TensorFlow Lite built from source.
+The generic image has `a733-bench` and `a733-npu-bench`
+(`modules/bench.nix`, TensorFlow Lite built from source in `npu/`).
 
 To do: boot, check that `powervr` loads its firmware and `etnaviv` finds
 the NPU, then run `a733-bench`: vulkaninfo, vkmark, glmark2 (OpenGL ES

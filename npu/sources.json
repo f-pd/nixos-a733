@@ -1,0 +1,65 @@
+{
+  "comment": "TensorFlow Lite, built from source with its CMake build, for benchmark_model: the NPU is measured with Mesa's Teflon delegate loaded through --external_delegate_path. The dependencies are the commits TensorFlow's own CMake modules pin (tensorflow/lite/tools/cmake/modules), fetched by Nix instead of CMake.",
+  "tensorflow": {
+    "url": "https://github.com/tensorflow/tensorflow",
+    "rev": "v2.18.0",
+    "hash": "sha256-/S//LZwWGJPoqoGalSntrPhd6NuGTl1VVmQm17bIwSs="
+  },
+  "deps": {
+    "abseil-cpp": {
+      "url": "https://github.com/abseil/abseil-cpp",
+      "rev": "fb3621f4f897824c0dbe0615fa94543df6192f30",
+      "hash": "sha256-uNGrTNg5G5xFGtc+BSWE389x0tQ/KxJQLHfebNWas/k="
+    },
+    "cpuinfo": {
+      "url": "https://github.com/pytorch/cpuinfo",
+      "rev": "fa1c679da8d19e1d87f20175ae1ec10995cd3dd3",
+      "hash": "sha256-yaeiBXqI17oIp7f30PGy7LYAjiWh/8vrnBj6aiKpdO4="
+    },
+    "eigen": {
+      "url": "https://gitlab.com/libeigen/eigen.git",
+      "rev": "33d0937c6bdf5ec999939fb17f2a553183d14a74",
+      "hash": "sha256-qmFsmFEQCDH+TRFc8+5BsYAG1ybL08fWhn8NpM6H6xY="
+    },
+    "farmhash": {
+      "url": "https://github.com/google/farmhash",
+      "rev": "0d859a811870d10f53a594927d0d0b97573ad06d",
+      "hash": "sha256-J0AhHVOvPFT2SqvQ+evFiBoVfdHthZSBXzAhUepARfA="
+    },
+    "flatbuffers": {
+      "url": "https://github.com/google/flatbuffers",
+      "rev": "e6463926479bd6b330cbcf673f7e917803fd5831",
+      "hash": "sha256-arpxR5mUXQctDIfCOgi7fOlJ9A+hcQKL3vQ3/rXgdWE="
+    },
+    "gemmlowp": {
+      "url": "https://github.com/google/gemmlowp",
+      "rev": "16e8662c34917be0065110bfcd9cc27d30f52fdf",
+      "hash": "sha256-e6AeRhZioIiTG5R+IA9g2GBqI4o74wijJYmqINLOtQs="
+    },
+    "ml_dtypes": {
+      "url": "https://github.com/jax-ml/ml_dtypes",
+      "rev": "24084d9ed2c3d45bf83b7a9bff833aa185bf9172",
+      "hash": "sha256-ggH3/1OcUrU8TtF+zSv90aReIfIHRa8KtcZDHe2Zc3M="
+    },
+    "protobuf": {
+      "url": "https://github.com/protocolbuffers/protobuf",
+      "rev": "90b73ac3f0b10320315c2ca0d03a5a9b095d2f66",
+      "hash": "sha256-17WAhwUvxIQD/QCyQglPVElQ38D/J1FA32hZ8Q8kID0="
+    },
+    "ruy": {
+      "url": "https://github.com/google/ruy",
+      "rev": "3286a34cc8de6149ac6844107dfdffac91531e72",
+      "hash": "sha256-2l2RA/VHF9VgHzkPtFdtpVQJtgUw+iT7q4rUBT4R3GE="
+    }
+  },
+  "archives": {
+    "fft2d": {
+      "url": "https://storage.googleapis.com/mirror.tensorflow.org/github.com/petewarden/OouraFFT/archive/v1.0.tar.gz",
+      "hash": "sha256-mkG6jWuMVzCB433qk2wW/HPA9vp/LivPTDa2c0hFir4="
+    },
+    "neon2sse": {
+      "url": "https://storage.googleapis.com/mirror.tensorflow.org/github.com/intel/ARM_NEON_2_x86_SSE/archive/a15b489e1222b2087007546b4912e21293ea86ff.tar.gz",
+      "hash": "sha256-299ZptvdTmCnIuVVBkrpf5ZTxKPwgcGUob81tEI91F0="
+    }
+  }
+}

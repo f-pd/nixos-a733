@@ -87,6 +87,8 @@
         aic8800-firmware = pkgs.callPackage ./aic8800/firmware.nix { };
         # PowerVR BXM-4-64 firmware for the mainline powervr driver.
         powervr-firmware = pkgs.callPackage ./gpu/firmware.nix { };
+        # TensorFlow Lite benchmark_model and label_image, for the NPU.
+        tflite = pkgs.callPackage ./npu/tflite.nix { };
 
         kernel-vendor = pkgs.callPackage ./vendor/kernel.nix { };
         boot-vendor = pkgs.callPackage ./vendor/boot-package.nix { };
