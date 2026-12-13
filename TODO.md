@@ -57,3 +57,11 @@ Measure where the boot waits before the login prompt
 Check on the board that the CPU thermal zones, trip points and cooling
 devices are registered now that the cores have operating points, and
 decide whether the passive trip at 90 °C suits a board without a fan.
+
+## Power profiles (low priority, if time allows)
+
+Two or three NixOS profiles, quiet, normal and maximum, that pick the
+cpufreq governor and a frequency cap per cluster, the cap on the A76
+cores above all (the board is passively cooled). No EPP on this SoC and
+no power-profiles-daemon driver for cpufreq-dt: a module of our own, or
+tuned.
