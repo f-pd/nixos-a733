@@ -12,19 +12,23 @@ PM4, I/O on the 1.8 V of banks PG and PM (DCDC8), supply on VCC-3V3.
 
 Describe SMHC1 with WL_REG_ON as a fixed regulator for its vmmc, so the
 MMC core powers the chip and enumerates it, at 50 MHz high speed for a start.
-Keep the Bluetooth core out of reset and awake with two GPIO hogs: its
-low power mode would need a host driver for BT_WAKE and BT_HOST_WAKE,
-which mainline does not have. Enable UART1 with RTS and CTS.
+Keep the Bluetooth core awake with a GPIO hog on BT_WAKE: its low power
+mode would need a host driver for BT_WAKE and BT_HOST_WAKE, which
+mainline does not have. Hold BT_RST_N low with another hog: low is the
+level the manufacturer's kernel leaves it at with Bluetooth running, and
+the core does not answer on the UART with it high. Enable UART1 with RTS
+and CTS.
 
 The drivers (aic8800_bsp, aic8800_fdrv) are out of tree; the in-band
 SDIO interrupt is used, not WL_HOST_WAKE.
 
 On the board: the module enumerates on SMHC1, wlan0 associates on
 5 GHz (HE), gets its address over DHCP and reaches the Internet.
-Bluetooth does not work yet: bluetoothctl finds no controller.
+Bluetooth: once a733-bt-setup has sent the core its setup and attached
+the HCI, hci0 comes up and a scan finds the devices around.
 ---
- .../allwinner/sun60i-a733-orangepi-zero3w.dts | 69 +++++++++++++++++++
- 1 file changed, 69 insertions(+)
+ .../allwinner/sun60i-a733-orangepi-zero3w.dts | 71 +++++++++++++++++++
+ 1 file changed, 71 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
 index 3c9e8b80c..d4921ef9b 100644
@@ -91,20 +95,22 @@ index 3c9e8b80c..d4921ef9b 100644
  /* Y1 is 26 MHz */
  &osc {
  	clock-frequency = <26000000>;
-@@ -256,6 +295,25 @@ usbc_ss: endpoint {
+@@ -256,6 +295,27 @@ usbc_ss: endpoint {
  &r_pio {
  	/* No vcc-pl-supply: see SWOUT2 */
  	vcc-pm-supply = <&reg_dcdc8>;
 +
 +	/*
-+	 * Bluetooth core of the module: out of reset and awake. Its low
-+	 * power mode is not used, so BT_WAKE (PM3) stays high and
-+	 * BT_HOST_WAKE (PM4) is left alone.
++	 * Bluetooth core of the module, kept awake: its low power mode is
++	 * not used, so BT_WAKE (PM3) stays high and BT_HOST_WAKE (PM4) is
++	 * left alone. BT_RST_N (PM2) stays low, the level of the
++	 * manufacturer's kernel with Bluetooth running: high, the core does
++	 * not answer on the UART.
 +	 */
 +	bt-rst-n-hog {
 +		gpio-hog;
 +		gpios = <1 2 GPIO_ACTIVE_HIGH>; /* PM2 */
-+		output-high;
++		output-low;
 +		line-name = "bt-rst-n";
 +	};
 +
@@ -117,7 +123,7 @@ index 3c9e8b80c..d4921ef9b 100644
  };
  
  /* PB9 TX, PB10 RX, on pins 8 and 10 of the 40-pin header */
-@@ -265,6 +323,17 @@ &uart0 {
+@@ -265,6 +325,17 @@ &uart0 {
  	status = "okay";
  };
  

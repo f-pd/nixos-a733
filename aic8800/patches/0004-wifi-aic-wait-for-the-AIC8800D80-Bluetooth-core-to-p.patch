@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sun, 13 Dec 2026 13:40:00 +0000
+Subject: [PATCH 4/4] wifi: aic: wait for the AIC8800D80 Bluetooth core to
+ power up
+
+The POWER_ON group of the Bluetooth patch table powers the Bluetooth
+core up; the patch writes that follow land in its memory. The
+manufacturer's driver waits 100 ms after the group, the reduced driver
+50 to 100 us. Wait 100 ms.
+---
+ aic8800_bsp/aic_bsp_driver.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/aic8800_bsp/aic_bsp_driver.c b/aic8800_bsp/aic_bsp_driver.c
+index b5f88a8..bc917f4 100644
+--- a/aic8800_bsp/aic_bsp_driver.c
++++ b/aic8800_bsp/aic_bsp_driver.c
+@@ -1279,7 +1279,7 @@ int aicbt_patch_table_load(struct aic_sdio_dev *sdiodev,
+ 			data += 2;
+ 		}
+ 		if (p->type == AICBT_PT_PWRON)
+-			usleep_range(50, 100);
++			msleep(100);
+ 	}
+ 
+ 	return 0;
+-- 
+2.56.1
+

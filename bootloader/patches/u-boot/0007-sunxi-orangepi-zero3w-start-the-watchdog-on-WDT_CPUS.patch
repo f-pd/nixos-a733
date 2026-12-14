@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sun, 13 Dec 2026 22:39:44 +0000
+Subject: [PATCH] sunxi: orangepi-zero3w: start the watchdog on WDT_CPUS
+
+Start the watchdog in U-Boot and hand it over running, so that a hang
+anywhere between U-Boot and a running system resets the board.
+
+The watchdog is WDT_CPUS (0x07021000), the one the kernel device tree
+drives. WDT0 is disabled here: it does not reliably reset the SoC, as
+measured on the Radxa Cubie A7S. The device tree node, the choice of
+WDT_CPUS and CMD_WDT follow the Cubie A7S patches of
+f-pd/a733-bootchain (sunxi-cubie-a7s-watchdog-autostart and
+sunxi-cubie-a7s-watchdog-on-wdt-cpus).
+
+The timeout is U-Boot's default for sunxi, 16 s. Linux keeps a watchdog
+it finds running and serves it until systemd opens it, provided
+SUNXI_WATCHDOG is built in. At the prompt, "wdt dev watchdog@7021000"
+and "wdt stop" stop it.
+---
+ arch/arm/dts/sun60i-a733-orangepi-zero3w.dts | 21 ++++++++++++++++++++
+ configs/orangepi_zero3w_defconfig            |  2 ++
+ 2 files changed, 23 insertions(+)
+
+diff --git a/arch/arm/dts/sun60i-a733-orangepi-zero3w.dts b/arch/arm/dts/sun60i-a733-orangepi-zero3w.dts
+index 7bf50823..aa5deb2b 100644
+--- a/arch/arm/dts/sun60i-a733-orangepi-zero3w.dts
++++ b/arch/arm/dts/sun60i-a733-orangepi-zero3w.dts
+@@ -92,3 +92,24 @@
+ &ohci0 {
+ 	status = "okay";
+ };
++
++/*
++ * The watchdog U-Boot starts (WATCHDOG_AUTOSTART) and Linux takes over is
++ * WDT_CPUS, as in the kernel device tree. WDT0 does not reliably reset the
++ * SoC (measured on the Cubie A7S, f-pd/a733-bootchain), so U-Boot leaves
++ * it alone.
++ */
++&wdt {
++	status = "disabled";
++};
++
++&{/soc} {
++	r_watchdog: watchdog@7021000 {
++		compatible = "allwinner,sun60i-a733-wdt",
++			     "allwinner,sun55i-a523-wdt";
++		reg = <0x7021000 0x20>;
++		interrupts = <GIC_SPI 191 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&osc24M>, <&rtc CLK_OSC32K>;
++		clock-names = "hosc", "losc";
++	};
++};
+diff --git a/configs/orangepi_zero3w_defconfig b/configs/orangepi_zero3w_defconfig
+index cca7165c..a552ea99 100644
+--- a/configs/orangepi_zero3w_defconfig
++++ b/configs/orangepi_zero3w_defconfig
+@@ -31,3 +31,5 @@ CONFIG_SPL_STACK_R_MALLOC_SIMPLE_LEN=0x140000
+ CONFIG_DM_RNG=y
+ CONFIG_RNG_SUN60I_CE=y
+ CONFIG_CMD_RNG=y
++CONFIG_WATCHDOG_AUTOSTART=y
++CONFIG_CMD_WDT=y

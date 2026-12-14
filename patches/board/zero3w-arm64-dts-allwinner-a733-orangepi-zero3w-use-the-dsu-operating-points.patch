@@ -11,6 +11,15 @@ supply, shared with the Cortex-A55 as in the vendor device tree.
 
 The AXI divider is left as the boot firmware set it, as the vendor
 kernel leaves it: the DSU gets no "axi" clock.
+
+The SoC table's upper points do not hold on this board. With the DSU
+PLL stepped by hand on a speed bin 5 die, the DSU runs up to 858 MHz at
+800 mV and hangs at 884 MHz, and runs up to 962 MHz at 950 mV and hangs
+at 988 MHz; the AXI divider at 2:1 changes nothing. The vendor kernel
+never ran the table: it does not scale the DSU, which stays at 780 MHz.
+Keep the points up to 780 MHz at 800 mV, run 910 MHz at 950 mV, the
+voltage of the A55's highest point, on every bin, and remove the points
+above it.
 ---
 
 
@@ -24,7 +33,7 @@ kernel leaves it: the DSU gets no "axi" clock.
  
  #include <dt-bindings/gpio/gpio.h>
  #include <dt-bindings/leds/common.h>
-@@ -166,12 +167,15 @@ &cpu7 {
+@@ -166,12 +167,45 @@ &cpu7 {
  };
  
  /*
@@ -36,11 +45,41 @@ kernel leaves it: the DSU gets no "axi" clock.
 + * The DSU shares VDD-CPUL with the Cortex-A55, as in the vendor device
 + * tree. Its PLL changes rate in place, and the AXI divider is left as the
 + * boot firmware set it, as the vendor kernel leaves it: no "axi" clock.
++ *
++ * The SoC table does not hold on this board. Stepping the DSU PLL by hand
++ * on a speed bin 5 die, the DSU runs up to 858 MHz at 800 mV and hangs at
++ * 884 MHz; at 950 mV it runs up to 962 MHz and hangs at 988 MHz. The
++ * table's 910 MHz at 800 mV was never run by the vendor kernel either: it
++ * does not scale the DSU, which stays at 780 MHz. So the DSU keeps the
++ * points up to 780 MHz at 800 mV and 910 MHz at 950 mV, the voltage of the
++ * A55's highest point, on every bin; the points above are removed.
   */
 +&dsu {
 +	clocks = <&cpu_ccu CLK_CPU_DSU>;
 +	clock-names = "dsu";
 +	dsu-supply = <&reg_dcdc5>;
++};
++
++&dsu_opp_table {
++	/delete-node/ opp-832000000;
++	/delete-node/ opp-988000000;
++	/delete-node/ opp-1066000000;
++	/delete-node/ opp-1144000000;
++	/delete-node/ opp-1222000000;
++	/delete-node/ opp-1248000000;
++	/delete-node/ opp-1274000000;
++
++	opp-910000000 {
++		opp-microvolt = <950000 950000 1050000>;
++		opp-microvolt-speed1 = <950000 950000 1050000>;
++		opp-microvolt-speed2 = <950000 950000 1050000>;
++		opp-microvolt-speed3 = <950000 950000 1050000>;
++		opp-microvolt-speed4 = <950000 950000 1050000>;
++		opp-microvolt-speed5 = <950000 950000 1050000>;
++		opp-microvolt-speed6 = <950000 950000 1050000>;
++		opp-microvolt-speed20 = <950000 950000 1050000>;
++		opp-microvolt-speed21 = <950000 950000 1050000>;
++	};
 +};
  
  /*

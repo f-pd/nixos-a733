@@ -9,7 +9,7 @@
   };
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
   };
 
   outputs =
@@ -36,6 +36,7 @@
         bench = ./modules/bench.nix;
         boot-log = ./modules/boot-log.nix;
         welcome = ./modules/welcome.nix;
+        update = ./modules/update.nix;
         default = {
           imports = [
             self.nixosModules.hardware
@@ -46,6 +47,7 @@
             self.nixosModules.bench
             self.nixosModules.boot-log
             self.nixosModules.welcome
+            self.nixosModules.update
           ];
         };
       };

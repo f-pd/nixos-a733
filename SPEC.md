@@ -95,7 +95,7 @@ All settings use `lib.mkDefault` (nixos-hardware rule).
 - Bring-up is done over **FEL** (USB) and from a spare SD card. The board boots from SD first, so a bad firmware cannot brick it.
 - The vendor image stays on a second card as reference and recovery.
 - Firmware is not updated automatically. `nix build .#firmware` plus an explicit flash command.
-- Watchdog: the chain as built does not start it, so nothing running is handed to Linux during bring-up. For an always-on box it is to be started by U-Boot once the kernel device tree drives `WDT_CPUS`; from then on a kernel that does not drive it resets about 16 s into boot.
+- Watchdog: U-Boot starts `WDT_CPUS` (16 s) and hands it over running; the kernel driver is built in and keeps it, and systemd feeds it (`RuntimeWatchdogSec` 30 s, `RebootWatchdogSec` 10 min). A kernel that does not drive `WDT_CPUS` resets about 16 s into boot; at the U-Boot prompt `wdt dev watchdog@7021000` and `wdt stop` stop it.
 - BL31 runs from the first 256 KiB of DRAM: the kernel device tree must reserve `0x40000000` to `0x40040000`.
 
 ### 3.4 Disk image (disko)
@@ -124,8 +124,7 @@ Verified against disko `1dd30c2` (2026-11-10):
 - CI runs `nix flake check` and builds, per track: kernel, dtb, firmware, system closure, image. The pipeline is plain `nix build`, so the forge is replaceable (D4).
 - Weekly bot: `nix flake update` -> PR -> build both tracks -> merge if green (kernel point releases), human review for kernel minor bumps and firmware pins.
 - Own binary cache for our outputs (kernel builds are the expensive part). The DRAM blob, the firmware and full images are **excluded** from any public cache.
-- Board: `system.autoUpgrade` from a `stable` ref of the flake, `nixos-rebuild boot` + reboot window. Rollback = previous generation, or the `lts` entry.
-- `stable` moves only after the candidate booted on real hardware (manual at first, hardware-in-the-loop later).
+- Board: `hardware.a733.update` (`docs/updates.md`) follows the releases through an OCI pointer on GHCR, read anonymously; the board never writes to the registry or the forge. Each new generation is tried first (in place, or through kexec for a new kernel) and kept only if it passes a health check on the board: the board is the hardware test, and a failure returns it to the previous generation by itself, blacklists the generation and raises an alert (status LED, login screen, optional notifiers). The firmware on the card is never updated by it.
 - Nix implementation: Lix (`pkgs.lix`) on the board and in CI where practical. No Determinate Nix, installer or FlakeHub (§6).
 
 ---
