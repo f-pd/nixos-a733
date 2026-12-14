@@ -43,7 +43,7 @@ Built in CI, not yet run on a board.
 | Component | Version | Source |
 |-----------|---------|--------|
 | NixOS (nixpkgs) | `nixos-26.11` of 2026-12-12 | [`ff8c166`](https://github.com/NixOS/nixpkgs/commit/ff8c1669a92f2e940794464130164ea73ed8c9a6) |
-| Linux, latest stable | [7.3.8](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.8) | kernel.org, `kernel/version.json`, moved nightly by `kernel-bump` |
+| Linux, latest stable | [7.3.9](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.9) | kernel.org, `kernel/version.json`, moved nightly by `kernel-bump` |
 | A733 patches | 244 base, 133 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
 | TF-A | [`3d425f4`](https://github.com/TrustedFirmware-A/trusted-firmware-a/commit/3d425f4f459820a44d24b23464dbc09d6baab7bb) + 18 patches | [`TrustedFirmware-A/trusted-firmware-a`](https://github.com/TrustedFirmware-A/trusted-firmware-a/tree/master) `master` |
 | U-Boot | [`d79733d`](https://github.com/radxa/u-boot/commit/d79733d67cc54120a7897f7dba9cb84611acfb4c) + 11 patches | [`radxa/u-boot`](https://github.com/radxa/u-boot/tree/u-boot-dlan17) `u-boot-dlan17` |
