@@ -30,7 +30,7 @@ modules below from its own flake and builds its own image.
 [![build](https://img.shields.io/github/actions/workflow/status/f-pd/nixos-a733/build.yml?branch=develop&label=develop%20build)](https://github.com/f-pd/nixos-a733/actions/workflows/build.yml)
 
 <!-- versions:start -->
-nixos-a733 **0.4.8**. These tables are written by `ci/readme-versions.py`
+nixos-a733 **0.4.9**. These tables are written by `ci/readme-versions.py`
 from the files that pin each component, so they always match the branch they
 are on: on `main` the latest release, on
 [`develop`](https://github.com/f-pd/nixos-a733/blob/develop/README.md#builds) what the
@@ -42,7 +42,7 @@ Built in CI, not yet run on a board.
 
 | Component | Version | Source |
 |-----------|---------|--------|
-| NixOS (nixpkgs) | `nixos-unstable` of 2026-11-05 | [`f9a75f4`](https://github.com/NixOS/nixpkgs/commit/f9a75f41be3a74eab55d3a7679d34ad6cc0da977) |
+| NixOS (nixpkgs) | `nixos-26.11` of 2026-12-12 | [`ff8c166`](https://github.com/NixOS/nixpkgs/commit/ff8c1669a92f2e940794464130164ea73ed8c9a6) |
 | Linux, latest stable | [7.3.8](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.8) | kernel.org, `kernel/version.json`, moved nightly by `kernel-bump` |
 | A733 patches | 244 base, 133 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
 | TF-A | [`3d425f4`](https://github.com/TrustedFirmware-A/trusted-firmware-a/commit/3d425f4f459820a44d24b23464dbc09d6baab7bb) + 18 patches | [`TrustedFirmware-A/trusted-firmware-a`](https://github.com/TrustedFirmware-A/trusted-firmware-a/tree/master) `master` |
@@ -171,8 +171,8 @@ Ready SD images are on the
 
 <!-- download:start -->
 ```
-sha256sum -c nixos-a733-vendor-v0.4.8.img.zst.sha256
-zstd -dc nixos-a733-vendor-v0.4.8.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-vendor-v0.4.9.img.zst.sha256
+zstd -dc nixos-a733-vendor-v0.4.9.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 <!-- download:end -->
 
