@@ -6,18 +6,18 @@ commit history.
 
 ## DSU frequency scaling: test on the board
 
-The DSU's PLL now changes rate in place with linear frequency modulation,
-as the vendor kernel does (patch `a733-clk-sunxi-ng-a733-cpu-change-the-dsu-rate-in-place`),
-instead of parking the DSU during a relock. The Zero 3W uses the DSU
-table again, on VDD-CPUL, with the AXI divider left as the boot firmware
-set it. The voltages are the vendor's: no characterization planned.
+The DSU's PLL changes rate in place with linear frequency modulation, as
+the vendor kernel's clock driver would (patch
+`a733-clk-sunxi-ng-a733-cpu-change-the-dsu-rate-in-place`), N rising one
+step at a time. Stepping it by hand on the board (speed bin 5) found a
+ceiling that follows the voltage: 858 MHz runs and 884 MHz hangs at
+800 mV, 962 MHz runs and 988 MHz hangs at 950 mV, whatever the AXI
+divider. The vendor kernel never scales the DSU (it stays at 780 MHz), so
+the SoC table's upper points were never run. The Zero 3W keeps the points
+up to 780 MHz at 800 mV and 910 MHz at 950 mV.
 
-Earlier on the board (2026-12-12, speed bin 5): a relock parked on
-`pll-periph0-600m` stopped the SoC at once, and at 910 MHz, reached
-through a park on the oscillator, two cores locked up within seconds.
-
-To do: boot, check that the CPU CCU reports the in-place DSU, step the
-CPUs over their points under a stress load, and watch the DSU follow.
+To do: boot, step the CPUs over their points under a stress load, hot,
+and watch the DSU follow between 780 and 910 MHz without a hang.
 
 ## GPU and NPU: test on the board
 
@@ -36,21 +36,79 @@ the NPU. Mesa's PowerVR Vulkan driver is experimental and Teflon's support
 for this NPU is unknown: record what fails. The vendor kernel's GPU
 firmware is for pvrsrvkm and does not load here.
 
-## Automatic updates and security
+## Unattended updates: test on the board
 
-The board must stay safe once installed, before any service of its own
-runs on it: updates from this repository's releases, with a rollback,
-and the firmware never updated on its own.
+`hardware.a733.update` (`docs/updates.md`) and the watchdog in U-Boot
+(patch 0007) are in the tree, untested on the board. The firmware has to be
+written to the card by hand once.
+
+To do, in order:
+
+- Write the new firmware; `echo c > /proc/sysrq-trigger` resets the board
+  within 30 s; U-Boot's `wdt stop` still works at the prompt.
+- Check that the first release with the `pointer` job reaches GHCR and that
+  the package is public, so the board can pull it anonymously.
+- On a host flake with `hardware.a733.update.enable`: a release arrives with
+  no one at the keyboard; a generation with a broken service goes back with
+  a `switch` and an alert; one with `init=/bin/false` comes back through the
+  watchdog on the old default; the next night does not try it again; the
+  LED stays on until `a733-update ack`; `a733-update test-notify` reaches
+  each notifier.
+- kexec on the A733 is untested: if it does not boot a new kernel cleanly,
+  the trial of a new kernel needs boot counting instead.
+- Boot counting with systemd-boot through U-Boot's UEFI
+  (`boot.loader.systemd-boot.bootCounting`): try it on the board; it needs a
+  bigger FAT partition for the kernels. If it does not work, U-Boot's own
+  boot counter in RTC GP_DATA_REG7 (as on the Cubie A7S of
+  `f-pd/a733-bootchain`), which needs a way for Linux to clear it.
+
+## Live status dashboard
+
+A terminal dashboard in the spirit of btop, for watching the board in real
+time over SSH or on the serial console: per-core load and frequency, the
+DSU frequency, temperatures of every thermal zone, the PMIC rails that have
+a reading, memory, disks (SD, NVMe), network rates, Wi-Fi signal, the state
+of the services and of unattended updates.
+
+## USB-C dock on the data port
+
+Planned, after unattended updates. A dock with Ethernet, power delivery,
+HDMI, USB-C and USB-A on the Type-C data port needs three things on the
+Zero 3W. The vendor kernel (GPL) supports DisplayPort alt mode on this
+board and is the reference to reuse: the dual-role connector node with the
+alt mode 0xff01, and `lane_invert` on combophy0. The DP encoder and the
+combo PHY are already in the stack (patches 0228 to 0357).
+
+- DisplayPort out: bring the DP patches (optional 0228 and 0233 for four
+  lanes, 0357 for two lanes beside USB 3) to the Zero 3W. They were tried
+  only on the Cubie A7S, and the two-lane mode never. The vendor caps the
+  pixel clock to about 1080p60 while USB 3 is on; that limit is in
+  software.
+- Hot plug detect from the FUSB302: the missing piece. With alt mode the
+  HPD arrives as a PD message, not on a pin; patch 0237 bridges it to the
+  DP encoder for the RT1711H only, and has to be made generic so it works
+  with the FUSB302.
+- The Type-C port as dual role (DRP) with data role swap, as in the vendor
+  device tree (sink 5 V 2 A, source 1.2 A), instead of the fixed source and
+  host at 5 V 900 mA of today.
 
 ## Bluetooth
 
-Wi-Fi works on the board (2026-12-12: wlan0 associates on 5 GHz, Wi-Fi 6,
-DHCP, Internet). Bluetooth does not: after `radio on` an `hci0` appears,
-but `bluetoothctl` finds no controller.
+Works on the board (2026-12-13): after `radio on`, `a733-bluetooth` runs
+`a733-bt-setup`, `hci0` comes up and a scan finds the devices around.
 
-To do: check `a733-bluetooth` (btattach, H4 at 1.5 Mbaud on UART1), the
-firmware patch load over SDIO, the controller's address (an unconfigured
-controller is hidden from `bluetoothctl`) and the UART flow control.
+- The core answers only with BT_RST_N (PM2) low, held by a GPIO hog.
+- `a733-bt-setup` (aic8800/bt-setup.c) sends HCI_Reset, the address
+  (0xfc70), a configuration block (0xfc4d) and three mode commands
+  (0xfc50, 0xfc51, 0xfc52), then attaches the H4 line discipline on the
+  same open line: reopened, the core does not answer the kernel's
+  HCI_Reset. The 0xfc4d block is the one of the AIC8800D80 rev u02
+  Bluetooth patch; other AIC chips may need another.
+- The address is derived from the SoC's chip ID (SID bytes 0x00-0x0f) as
+  a locally administered one.
+
+To do: the low power mode (BT_WAKE, BT_HOST_WAKE) is not used; the core
+stays awake.
 
 ## PCIe and NVMe
 
