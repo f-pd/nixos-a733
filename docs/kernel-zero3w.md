@@ -57,7 +57,7 @@ model of its Cubie A7S tree.
 | Console | UART0 on PB9, PB10 |
 | Oscillator | 26 MHz |
 | BL31 | `reserved-memory`, `0x40000000`, 256 KiB, `no-map` |
-| microSD | `mmc0`, 4 bit, card supply from DCDC1; 3.3 V signalling only. Card detect on PF6, low with a card, with the pin's pull-up as in the vendor device tree; without it PF6 never reported a card (2026-12-12). Not yet run on the board with the pull-up |
+| microSD | `mmc0`, 4 bit, card supply from DCDC1; UHS SDR50 and SDR104 up to 150 MHz (the vendor's cap), bank PF switching between VCC-IO and VCC18-PF (CLDO5) through the pin state, as on the Cubie A7S; not yet run on the board. Card detect on PF6, low with a card, with the pin's pull-up as in the vendor device tree; without it PF6 never reported a card (2026-12-12). Not yet run on the board with the pull-up |
 | PMIC | AXP318W at `0x36` on `r_i2c0`, interrupt on NMI. Three outputs are named, always on, at the schematic's voltage: DCDC1 (3.3 V), DCDC8 (1.8 V), SWOUT2 (`VCC-IO`). Every other output is left as the boot chain set it |
 | Pin bank supplies | PB, PD, PE, PF from SWOUT2; PC, PG, PH, PJ, PK, PM from DCDC8; PL not named (it carries the PMIC's own bus) |
 | Type-C data port | FUSB302 at `0x22` on `r_i2c1` (PL12, PL13), interrupt PL9, VBUS switch on PL8; USB host on the DWC3 (`usb3`), its USB 2 PHY and the combo PHY with orientation switching |
@@ -67,6 +67,8 @@ model of its Cubie A7S tree.
 | CPU frequency scaling | DCDC5 (`vdd-cpul`, the six Cortex-A55) and DCDC3 (`vdd-cpub`, the two Cortex-A76) are named, 800-1050 mV, and the cores use the SoC's operating point tables: on the board (speed bin 5) the A55 run 247-1794 MHz and the A76 247-2002 MHz, at 800-950 mV and 800-1000 mV under load (2026-12-12) |
 | GPU | PowerVR BXM-4-64 on DCDC4 (`vdd-gpu`, fixed at 960 mV, always on) at the SoC's one point, 1008 MHz from the GPU PLL, as on the Cubie A7S; firmware `rogue_36.56.104.183_v1.fw` from Imagination's linux-firmware (`gpu/`), Mesa's PowerVR Vulkan driver. Not yet run on the board |
 | NPU | Vivante, `okay` in the SoC's tree, etnaviv and Mesa's Teflon delegate; no firmware. Not yet run on the board |
+| Fan | `pwm-fan` on PWM0 channel 5 (PD5, mux 7), 40 kHz, the vendor's five levels, supply VCC-5V as on sheet 5; both CPU thermal zones start it at 55 °C and run it flat out from 70 °C. Not yet run on the board |
+| DisplayPort | on the Type-C data port: mixer 0, TCON TV1, the DisplayPort transmitter, combo PHY 0 with the DisplayPort lanes inverted (the vendor's `lane_invert`), AUX on SBU; alternate mode with pin assignments C, D and E through the FUSB302, which hands the hot plug state to DRM. SBU1-DC and SBU2-DC (PL10, PL11) are set for a plug the right way up. Not yet run on the board |
 | DSU frequency scaling | the SoC's DSU table on DCDC5, shared with the A55 as in the vendor device tree; the DSU's PLL changes rate in place with linear frequency modulation, as in the vendor kernel, and the AXI divider is left as the boot firmware set it. Not yet run on the board. Before (2026-12-12): a relock parked on `pll-periph0-600m` stopped the SoC; at 910 MHz, reached through a park on the oscillator, two cores locked up |
 
 Left out, and why:
@@ -74,9 +76,7 @@ Left out, and why:
 | Not described | Reason |
 |---|---|
 | HDMI | the stack drives DisplayPort, not HDMI |
-| DisplayPort on the data port, audio, video engine | optional layer; they need a second, optional device tree patch on top of ours |
-| UHS modes of the card | need bank PF at 1.8 V from CLDO5; the stack has the pin states for it, the board side is not written |
-| Fan (PWM0 channel 5 on PD5) | the stack has the PWM driver but no pin group for that pin |
+| Audio, video engine | optional layer |
 | 32 kHz crystal | marked optional in the schematic; whether Y2 is fitted has to be seen on the board |
 | Header functions, cameras, LCD, touch | nothing to attach yet |
 | Inputs of the PMIC's regulator groups | the schematic sheet was not read for them |
