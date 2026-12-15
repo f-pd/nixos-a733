@@ -1,0 +1,178 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Tue, 15 Dec 2026 11:24:17 +0000
+Subject: [PATCH] arm64: dts: allwinner: a733: orangepi-zero3w: Add the sound
+ cards
+
+HDMI audio comes from I2S3 over an internal connection, the Bluetooth
+core's PCM pins are on I2S1 (PG11 to PG14) and I2S0 goes to the 40-pin
+header. Formats and clock providers as in the vendor tree.
+
+The header has nothing fitted to it, so I2S0 only gets its pins. The
+DisplayPort overlay moves I2S3 from HDMI to the DisplayPort transmitter.
+---
+ .../sun60i-a733-orangepi-zero3w-usb-c-dp.dtso | 25 +++++-
+ .../allwinner/sun60i-a733-orangepi-zero3w.dts | 84 +++++++++++++++++++
+ 2 files changed, 108 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w-usb-c-dp.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w-usb-c-dp.dtso
+index b1892ed5f..e9de1ac3b 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w-usb-c-dp.dtso
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w-usb-c-dp.dtso
+@@ -5,16 +5,39 @@
+  * The display engine drives one display for now. This moves mixer 0 from
+  * TCON TV0 and HDMI to TCON TV1 and the DisplayPort transmitter, and
+  * offers DisplayPort alternate mode with pin assignments C, D and E on
+- * the data port.
++ * the data port. I2S3 follows: its sound card is DisplayPort, not HDMI.
+  */
+ 
+ /dts-v1/;
+ /plugin/;
+ 
++&{/} {
++	sound-dp {
++		compatible = "simple-audio-card";
++		simple-audio-card,name = "DisplayPort";
++		simple-audio-card,format = "i2s";
++		simple-audio-card,mclk-fs = <256>;
++		simple-audio-card,bitclock-master = <&sound_dp_cpu>;
++		simple-audio-card,frame-master = <&sound_dp_cpu>;
++
++		sound_dp_cpu: simple-audio-card,cpu {
++			sound-dai = <&i2s3>;
++		};
++
++		simple-audio-card,codec {
++			sound-dai = <&dp>;
++		};
++	};
++};
++
+ &hdmi {
+ 	status = "disabled";
+ };
+ 
++&sound_hdmi {
++	status = "disabled";
++};
++
+ &tcon_tv0 {
+ 	status = "disabled";
+ };
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
+index ff84b9af5..96b2a4559 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
+@@ -28,6 +28,12 @@ aliases {
+ 		mmc1 = &mmc1;
+ 	};
+ 
++	/* Codec end of the Bluetooth core's PCM link, see sound-bluetooth */
++	bt_sco: bt-sco {
++		compatible = "linux,bt-sco";
++		#sound-dai-cells = <0>;
++	};
++
+ 	chosen {
+ 		stdout-path = "serial0:115200n8";
+ 	};
+@@ -135,6 +141,55 @@ fan: fan {
+ 		#cooling-cells = <2>;
+ 	};
+ 
++	/*
++	 * Voice of the Bluetooth core (SCO) on its PCM pins, with the format
++	 * of the vendor tree: DSP A, two 16-bit slots, bit clock inverted,
++	 * the SoC providing both clocks. The I2S driver needs a system clock
++	 * to pick its dividers; MCLK itself has no pin here.
++	 */
++	sound-bluetooth {
++		compatible = "simple-audio-card";
++		simple-audio-card,name = "Bluetooth";
++		simple-audio-card,format = "dsp_a";
++		simple-audio-card,bitclock-inversion;
++		simple-audio-card,mclk-fs = <256>;
++		simple-audio-card,bitclock-master = <&sound_bt_cpu>;
++		simple-audio-card,frame-master = <&sound_bt_cpu>;
++
++		sound_bt_cpu: simple-audio-card,cpu {
++			sound-dai = <&i2s1>;
++			dai-tdm-slot-num = <2>;
++			dai-tdm-slot-width = <16>;
++		};
++
++		simple-audio-card,codec {
++			sound-dai = <&bt_sco>;
++		};
++	};
++
++	/*
++	 * Audio of the HDMI output. I2S3 reaches the transmitter over an
++	 * internal connection, so no pins are involved, and it provides both
++	 * clocks, as in the vendor tree. A fixed mclk-fs for the same reason
++	 * as above.
++	 */
++	sound_hdmi: sound-hdmi {
++		compatible = "simple-audio-card";
++		simple-audio-card,name = "HDMI";
++		simple-audio-card,format = "i2s";
++		simple-audio-card,mclk-fs = <256>;
++		simple-audio-card,bitclock-master = <&sound_hdmi_cpu>;
++		simple-audio-card,frame-master = <&sound_hdmi_cpu>;
++
++		sound_hdmi_cpu: simple-audio-card,cpu {
++			sound-dai = <&i2s3>;
++		};
++
++		simple-audio-card,codec {
++			sound-dai = <&hdmi>;
++		};
++	};
++
+ 	/* VCC-5V: VBUS of the Type-C power port, with no switch */
+ 	reg_vcc5v: regulator-vcc5v {
+ 		compatible = "regulator-fixed";
+@@ -305,6 +360,28 @@ hdmi_out_con: endpoint {
+ 	};
+ };
+ 
++/*
++ * I2S0 on the 40-pin header: MCLK on pin 7, BCLK 12, LRCK 35, DOUT0 40 and
++ * DIN0 38. Nothing on the board uses it; an overlay for the codec wired to
++ * those pins enables it together with a sound card.
++ */
++&i2s0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2s0_pb_pins>;
++};
++
++/* To the PCM pins of the Bluetooth core */
++&i2s1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2s1_pg_pins>;
++	status = "okay";
++};
++
++/* To the HDMI transmitter, or to DisplayPort in its place */
++&i2s3 {
++	status = "okay";
++};
++
+ &mixer0 {
+ 	status = "okay";
+ };
+@@ -365,6 +442,13 @@ &pio {
+ 	vcc-pj-supply = <&reg_dcdc8>;
+ 	vcc-pk-supply = <&reg_dcdc8>;
+ 
++	/* I2S1-BCLK, I2S1-LRCK, I2S1-DOUT0, I2S1-DIN0 */
++	i2s1_pg_pins: i2s1-pg-pins {
++		pins = "PG11", "PG12", "PG13", "PG14";
++		allwinner,pinmux = <2>;
++		function = "i2s1";
++	};
++
+ 	/* FAN_EN_PWM */
+ 	pwm0_pd5_pin: pwm0-pd5-pin {
+ 		pins = "PD5";

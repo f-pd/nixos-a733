@@ -1,0 +1,170 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Tue, 15 Dec 2026 11:13:26 +0000
+Subject: [PATCH] dt-bindings: display: Add the Allwinner A733 DesignWare HDMI
+ transmitter
+
+The A733 drives HDMI with a Synopsys DesignWare HDMI 2.0 TX controller
+and a Synopsys HDMI 2.0 TX PHY, plus a top block that powers the PHY and
+can make the pixel clock, and a reference resistor chosen in the system
+control block. Describe it on top of the common DesignWare binding.
+---
+ .../allwinner,sun60i-a733-dw-hdmi.yaml        | 149 ++++++++++++++++++
+ 1 file changed, 149 insertions(+)
+ create mode 100644 Documentation/devicetree/bindings/display/allwinner,sun60i-a733-dw-hdmi.yaml
+
+diff --git a/Documentation/devicetree/bindings/display/allwinner,sun60i-a733-dw-hdmi.yaml b/Documentation/devicetree/bindings/display/allwinner,sun60i-a733-dw-hdmi.yaml
+new file mode 100644
+index 000000000..1204a3210
+--- /dev/null
++++ b/Documentation/devicetree/bindings/display/allwinner,sun60i-a733-dw-hdmi.yaml
+@@ -0,0 +1,149 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/display/allwinner,sun60i-a733-dw-hdmi.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Allwinner A733 DesignWare HDMI transmitter
++
++maintainers:
++  - Alessio Corsi <alessio.corsi@gmail.com>
++
++description: |
++  The HDMI output of the A733 is a Synopsys DesignWare HDMI 2.0 TX
++  controller with a Synopsys HDMI 2.0 TX PHY, reached through the
++  controller's PHY I2C master. A top block next to it powers the PHY,
++  selects the pads and holds a PLL that can make the pixel clock; it sits
++  at offset 0xe0000 of the register window. The PHY's reference resistor
++  is chosen in the system control block.
++
++allOf:
++  - $ref: /schemas/display/bridge/synopsys,dw-hdmi.yaml#
++
++properties:
++  compatible:
++    const: allwinner,sun60i-a733-dw-hdmi
++
++  reg:
++    maxItems: 1
++
++  reg-io-width:
++    const: 1
++
++  interrupts:
++    maxItems: 1
++
++  clocks:
++    items:
++      - description: Bus clock
++      - description: Register clock (24 MHz)
++      - description: TMDS clock, the pixel clock from TCON TV0
++      - description: CEC clock
++
++  clock-names:
++    items:
++      - const: iahb
++      - const: isfr
++      - const: tmds
++      - const: cec
++
++  resets:
++    maxItems: 3
++
++  power-domains:
++    maxItems: 1
++
++  vdd-supply:
++    description: 0.8 V supply of the PHY (VDD08-HDMI)
++
++  vcc-supply:
++    description: 1.8 V supply of the PHY (VCC18-HDMI)
++
++  allwinner,sram:
++    $ref: /schemas/types.yaml#/definitions/phandle
++    description: The system control block with the resistor calibration
++
++  "#sound-dai-cells":
++    const: 0
++
++  allwinner,external-resistor:
++    type: boolean
++    description:
++      The board has the PHY's reference resistor; without this property
++      the on-chip resistor is calibrated.
++
++  ports:
++    $ref: /schemas/graph.yaml#/properties/ports
++
++    properties:
++      port@0:
++        $ref: /schemas/graph.yaml#/properties/port
++        description: Input, from TCON TV0
++
++      port@1:
++        $ref: /schemas/graph.yaml#/properties/port
++        description: Output, to the HDMI connector
++
++    required:
++      - port@0
++      - port@1
++
++required:
++  - compatible
++  - reg
++  - reg-io-width
++  - interrupts
++  - clocks
++  - clock-names
++  - resets
++  - vdd-supply
++  - vcc-supply
++  - allwinner,sram
++  - ports
++
++unevaluatedProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/clock/allwinner,sun60i-a733-ccu.h>
++    #include <dt-bindings/clock/allwinner,sun60i-a733-vo1-ccu.h>
++    #include <dt-bindings/interrupt-controller/arm-gic.h>
++    #include <dt-bindings/reset/allwinner,sun60i-a733-ccu.h>
++
++    hdmi@5520000 {
++        compatible = "allwinner,sun60i-a733-dw-hdmi";
++        reg = <0x05520000 0x100000>;
++        reg-io-width = <1>;
++        interrupts = <GIC_SPI 61 IRQ_TYPE_LEVEL_HIGH>;
++        clocks = <&ccu CLK_BUS_HDMI_TV>, <&ccu CLK_HDMI_SFR>,
++                 <&vo1_ccu CLK_VO1_TV0_HDMI>, <&ccu CLK_HDMI_CEC>;
++        clock-names = "iahb", "isfr", "tmds", "cec";
++        resets = <&ccu RST_BUS_HDMI_MAIN>, <&ccu RST_BUS_HDMI_SUB>,
++                 <&ccu RST_BUS_HDMI_HDCP>;
++        vdd-supply = <&reg_dcdc2>;
++        vcc-supply = <&reg_cldo2>;
++        allwinner,sram = <&syscon>;
++        allwinner,external-resistor;
++        #sound-dai-cells = <0>;
++
++        ports {
++            #address-cells = <1>;
++            #size-cells = <0>;
++
++            port@0 {
++                reg = <0>;
++
++                endpoint {
++                    remote-endpoint = <&tcon_tv0_out_hdmi>;
++                };
++            };
++
++            port@1 {
++                reg = <1>;
++
++                endpoint {
++                    remote-endpoint = <&hdmi_con_in>;
++                };
++            };
++        };
++    };

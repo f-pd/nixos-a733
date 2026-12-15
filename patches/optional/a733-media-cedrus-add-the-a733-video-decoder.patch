@@ -1,0 +1,255 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Tue, 15 Dec 2026 11:28:08 +0000
+Subject: [PATCH] media: cedrus: Add the A733 video decoder
+
+The decoder of the A733 is driven like the H6's for MPEG-2, H.264 and
+H.265, as Armbian does for the A523. It differs in its clocks: a bus
+gate and an MBUS port gate come on top of the AHB, module and DRAM
+clocks, and the DRAM clock is called "mclk" in its binding. It has no
+SRAM to claim, and the vendor driver pulses bits 0 and 4 of the top
+block register at 0x804 every time the clocks come up, which is done
+here too. The module clock runs at 624 MHz, the vendor's one operating
+point.
+---
+ drivers/staging/media/sunxi/cedrus/cedrus.c   | 23 +++++++
+ drivers/staging/media/sunxi/cedrus/cedrus.h   | 20 +++++++
+ .../staging/media/sunxi/cedrus/cedrus_hw.c    | 60 ++++++++++++++++---
+ 3 files changed, 95 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus.c b/drivers/staging/media/sunxi/cedrus/cedrus.c
+index 96acd52e3..f8cd2e342 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus.c
+@@ -653,6 +653,25 @@ static const struct cedrus_variant sun50i_h6_cedrus_variant = {
+ 	.mod_rate	= 600000000,
+ };
+ 
++/*
++ * The decoder of the A733 programs like the H6's for these codecs, as the
++ * A523's does (Armbian's sun55i-a523 variant). It has five clocks, no SRAM
++ * to claim, and the vendor driver pulses the reset bits of the engine's
++ * top block each time it turns the clocks on. 624 MHz is the vendor's
++ * one operating point.
++ */
++static const struct cedrus_variant sun60i_a733_cedrus_variant = {
++	.capabilities	= CEDRUS_CAPABILITY_UNTILED |
++			  CEDRUS_CAPABILITY_MPEG2_DEC |
++			  CEDRUS_CAPABILITY_H264_DEC |
++			  CEDRUS_CAPABILITY_H265_DEC,
++	.mod_rate	= 624000000,
++	.ram_clk_name	= "mclk",
++	.no_sram	= true,
++	.has_gates	= true,
++	.top_reset	= 0x804,
++};
++
+ static const struct of_device_id cedrus_dt_match[] = {
+ 	{
+ 		.compatible = "allwinner,sun4i-a10-video-engine",
+@@ -698,6 +717,10 @@ static const struct of_device_id cedrus_dt_match[] = {
+ 		.compatible = "allwinner,sun50i-h6-video-engine",
+ 		.data = &sun50i_h6_cedrus_variant,
+ 	},
++	{
++		.compatible = "allwinner,sun60i-a733-video-decoder",
++		.data = &sun60i_a733_cedrus_variant,
++	},
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(of, cedrus_dt_match);
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus.h b/drivers/staging/media/sunxi/cedrus/cedrus.h
+index c4b1217c1..3034e8b2d 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus.h
++++ b/drivers/staging/media/sunxi/cedrus/cedrus.h
+@@ -23,6 +23,7 @@
+ #include <media/videobuf2-dma-contig.h>
+ 
+ #include <linux/iopoll.h>
++#include <linux/clk.h>
+ #include <linux/platform_device.h>
+ #include <linux/workqueue.h>
+ 
+@@ -172,9 +173,24 @@ struct cedrus_dec_ops {
+ 				       struct v4l2_pix_format *pix_fmt);
+ };
+ 
++/**
++ * struct cedrus_variant - what sets one generation of the engine apart
++ * @capabilities: CEDRUS_CAPABILITY_* flags
++ * @mod_rate: rate of the module clock
++ * @ram_clk_name: name of the DRAM clock, "ram" when NULL
++ * @no_sram: the engine claims no SRAM from the system control block
++ * @has_gates: the engine has a "bus" gate and an MBUS port gate ("mbus")
++ *	besides its AHB, module and DRAM clocks
++ * @top_reset: offset of a register of the engine's top block whose bits 0
++ *	and 4 are pulsed after the clocks come up, 0 for none
++ */
+ struct cedrus_variant {
+ 	unsigned int	capabilities;
+ 	unsigned int	mod_rate;
++	const char	*ram_clk_name;
++	bool		no_sram;
++	bool		has_gates;
++	unsigned int	top_reset;
+ };
+ 
+ struct cedrus_dev {
+@@ -194,9 +210,13 @@ struct cedrus_dev {
+ 	struct clk		*mod_clk;
+ 	struct clk		*ahb_clk;
+ 	struct clk		*ram_clk;
++	struct clk_bulk_data	gates[2];
++	unsigned int		num_gates;
+ 
+ 	struct reset_control	*rstc;
+ 
++	const struct cedrus_variant *variant;
++
+ 	unsigned int		capabilities;
+ 
+ 	struct delayed_work	watchdog_work;
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_hw.c b/drivers/staging/media/sunxi/cedrus/cedrus_hw.c
+index 444fb5387..5185b9302 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_hw.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_hw.c
+@@ -192,12 +192,26 @@ int cedrus_hw_suspend(struct device *device)
+ 	clk_disable_unprepare(dev->ram_clk);
+ 	clk_disable_unprepare(dev->mod_clk);
+ 	clk_disable_unprepare(dev->ahb_clk);
++	clk_bulk_disable_unprepare(dev->num_gates, dev->gates);
+ 
+ 	reset_control_assert(dev->rstc);
+ 
+ 	return 0;
+ }
+ 
++static void cedrus_hw_top_reset(struct cedrus_dev *dev)
++{
++	unsigned int reg = dev->variant->top_reset;
++	u32 val;
++
++	if (!reg)
++		return;
++
++	val = cedrus_read(dev, reg);
++	cedrus_write(dev, reg, val | BIT(0) | BIT(4));
++	cedrus_write(dev, reg, val & ~(BIT(0) | BIT(4)));
++}
++
+ int cedrus_hw_resume(struct device *device)
+ {
+ 	struct cedrus_dev *dev = dev_get_drvdata(device);
+@@ -210,11 +224,18 @@ int cedrus_hw_resume(struct device *device)
+ 		return ret;
+ 	}
+ 
++	ret = clk_bulk_prepare_enable(dev->num_gates, dev->gates);
++	if (ret) {
++		dev_err(dev->dev, "Failed to enable the gates\n");
++
++		goto err_rst;
++	}
++
+ 	ret = clk_prepare_enable(dev->ahb_clk);
+ 	if (ret) {
+ 		dev_err(dev->dev, "Failed to enable AHB clock\n");
+ 
+-		goto err_rst;
++		goto err_gates;
+ 	}
+ 
+ 	ret = clk_prepare_enable(dev->mod_clk);
+@@ -231,12 +252,16 @@ int cedrus_hw_resume(struct device *device)
+ 		goto err_mod_clk;
+ 	}
+ 
++	cedrus_hw_top_reset(dev);
++
+ 	return 0;
+ 
+ err_mod_clk:
+ 	clk_disable_unprepare(dev->mod_clk);
+ err_ahb_clk:
+ 	clk_disable_unprepare(dev->ahb_clk);
++err_gates:
++	clk_bulk_disable_unprepare(dev->num_gates, dev->gates);
+ err_rst:
+ 	reset_control_assert(dev->rstc);
+ 
+@@ -254,6 +279,7 @@ int cedrus_hw_probe(struct cedrus_dev *dev)
+ 		return -EINVAL;
+ 
+ 	dev->capabilities = variant->capabilities;
++	dev->variant = variant;
+ 
+ 	irq_dec = platform_get_irq(dev->pdev, 0);
+ 	if (irq_dec <= 0)
+@@ -273,11 +299,13 @@ int cedrus_hw_probe(struct cedrus_dev *dev)
+ 		return ret;
+ 	}
+ 
+-	ret = sunxi_sram_claim(dev->dev);
+-	if (ret) {
+-		dev_err(dev->dev, "Failed to claim SRAM\n");
++	if (!variant->no_sram) {
++		ret = sunxi_sram_claim(dev->dev);
++		if (ret) {
++			dev_err(dev->dev, "Failed to claim SRAM\n");
+ 
+-		goto err_mem;
++			goto err_mem;
++		}
+ 	}
+ 
+ 	dev->ahb_clk = devm_clk_get(dev->dev, "ahb");
+@@ -296,7 +324,8 @@ int cedrus_hw_probe(struct cedrus_dev *dev)
+ 		goto err_sram;
+ 	}
+ 
+-	dev->ram_clk = devm_clk_get(dev->dev, "ram");
++	dev->ram_clk = devm_clk_get(dev->dev,
++				    variant->ram_clk_name ?: "ram");
+ 	if (IS_ERR(dev->ram_clk)) {
+ 		dev_err(dev->dev, "Failed to get RAM clock\n");
+ 
+@@ -304,6 +333,19 @@ int cedrus_hw_probe(struct cedrus_dev *dev)
+ 		goto err_sram;
+ 	}
+ 
++	if (variant->has_gates) {
++		dev->gates[0].id = "bus";
++		dev->gates[1].id = "mbus";
++		dev->num_gates = ARRAY_SIZE(dev->gates);
++
++		ret = devm_clk_bulk_get(dev->dev, dev->num_gates, dev->gates);
++		if (ret) {
++			dev_err(dev->dev, "Failed to get the gates\n");
++
++			goto err_sram;
++		}
++	}
++
+ 	dev->rstc = devm_reset_control_get(dev->dev, NULL);
+ 	if (IS_ERR(dev->rstc)) {
+ 		dev_err(dev->dev, "Failed to get reset control\n");
+@@ -339,7 +381,8 @@ int cedrus_hw_probe(struct cedrus_dev *dev)
+ err_pm:
+ 	pm_runtime_disable(dev->dev);
+ err_sram:
+-	sunxi_sram_release(dev->dev);
++	if (!variant->no_sram)
++		sunxi_sram_release(dev->dev);
+ err_mem:
+ 	of_reserved_mem_device_release(dev->dev);
+ 
+@@ -352,7 +395,8 @@ void cedrus_hw_remove(struct cedrus_dev *dev)
+ 	if (!pm_runtime_status_suspended(dev->dev))
+ 		cedrus_hw_suspend(dev->dev);
+ 
+-	sunxi_sram_release(dev->dev);
++	if (!dev->variant->no_sram)
++		sunxi_sram_release(dev->dev);
+ 
+ 	of_reserved_mem_device_release(dev->dev);
+ }

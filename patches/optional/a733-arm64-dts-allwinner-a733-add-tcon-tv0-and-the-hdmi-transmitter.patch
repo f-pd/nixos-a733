@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Tue, 15 Dec 2026 11:14:09 +0000
+Subject: [PATCH] arm64: dts: allwinner: a733: Add TCON TV0 and the HDMI
+ transmitter
+
+TCON TV0 is number 4 in the display engine's TCON mux and feeds the HDMI
+transmitter, a DesignWare HDMI 2.0 controller in the VO1 power domain,
+as in the vendor device tree. Its pixel clock is the HDMI clock of TCON
+TV0 in VO1, from the CCU's hdmi-tv on PLL_VIDEO1, apart from the
+DisplayPort side on edp-tv. Both are disabled until a board connects
+them.
+---
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 90 +++++++++++++++++--
+ 1 file changed, 85 insertions(+), 5 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index 8d896c709..b095385fc 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -1400,6 +1400,12 @@ de_top_disp0_out: port@1 {
+ 					 * back from a running vendor system, not
+ 					 * measured with this kernel.
+ 					 */
++					/* TCON_TV0 is number 4, as in the vendor device tree */
++					de_top_disp0_out_tcon_tv0: endpoint@4 {
++						reg = <4>;
++						remote-endpoint = <&tcon_tv0_in_de_top>;
++					};
++
+ 					de_top_disp0_out_tcon_tv1: endpoint@5 {
+ 						reg = <5>;
+ 						remote-endpoint = <&tcon_tv1_in_de_top>;
+@@ -1465,16 +1471,90 @@ vo1_ccu: clock-controller@5510000 {
+ 			compatible = "allwinner,sun60i-a733-vo1-ccu";
+ 			reg = <0x05510000 0x1000>;
+ 			clocks = <&ccu CLK_AHB_VID_COUT1>, <&ccu CLK_BUS_DPSS_TOP1>,
+-				 <&ccu CLK_EDP_TV>;
+-			clock-names = "ahb", "bus", "edp";
++				 <&ccu CLK_EDP_TV>, <&ccu CLK_HDMI_TV>;
++			clock-names = "ahb", "bus", "edp", "hdmi";
+ 			resets = <&ccu RST_BUS_DPSS_TOP1>;
+ 			/* the domain of the TCON TVs, by the manual's grouping */
+ 			power-domains = <&pck600 PD_VO1>;
+ 			#clock-cells = <1>;
+-			/* TCON TV1 feeds the DisplayPort transmitter */
+-			assigned-clocks = <&vo1_ccu CLK_VO1_TV1_SEL>;
+-			assigned-clock-parents = <&ccu CLK_EDP_TV>;
++			/*
++			 * TCON TV0 feeds the HDMI transmitter from hdmi-tv on
++			 * PLL_VIDEO1, TCON TV1 the DisplayPort transmitter
++			 * from edp-tv.
++			 */
++			assigned-clocks = <&vo1_ccu CLK_VO1_TV0_SEL>,
++					  <&vo1_ccu CLK_VO1_TV1_SEL>,
++					  <&ccu CLK_HDMI_TV>;
++			assigned-clock-parents = <&ccu CLK_HDMI_TV>,
++						 <&ccu CLK_EDP_TV>,
++						 <&ccu CLK_PLL_VIDEO1_4X>;
++			status = "disabled";
++		};
++
++		hdmi: hdmi@5520000 {
++			compatible = "allwinner,sun60i-a733-dw-hdmi";
++			reg = <0x05520000 0x100000>;
++			reg-io-width = <1>;
++			interrupts = <GIC_SPI 61 IRQ_TYPE_LEVEL_HIGH 0>;
++			clocks = <&ccu CLK_BUS_HDMI_TV>, <&ccu CLK_HDMI_SFR>,
++				 <&vo1_ccu CLK_VO1_TV0_HDMI>, <&ccu CLK_HDMI_CEC>;
++			clock-names = "iahb", "isfr", "tmds", "cec";
++			resets = <&ccu RST_BUS_HDMI_MAIN>, <&ccu RST_BUS_HDMI_SUB>,
++				 <&ccu RST_BUS_HDMI_HDCP>;
++			power-domains = <&pck600 PD_VO1>;
++			allwinner,sram = <&syscon>;
++			#sound-dai-cells = <0>;
+ 			status = "disabled";
++
++			ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				hdmi_in: port@0 {
++					reg = <0>;
++
++					hdmi_in_tcon_tv0: endpoint {
++						remote-endpoint = <&tcon_tv0_out_hdmi>;
++					};
++				};
++
++				hdmi_out: port@1 {
++					reg = <1>;
++				};
++			};
++		};
++
++		tcon_tv0: lcd-controller@5730000 {
++			compatible = "allwinner,sun60i-a733-tcon-tv";
++			reg = <0x05730000 0x1000>;
++			interrupts = <GIC_SPI 57 IRQ_TYPE_LEVEL_HIGH 0>;
++			clocks = <&ccu CLK_BUS_TCON_TV0>, <&vo1_ccu CLK_VO1_TV0>;
++			clock-names = "ahb", "tcon-ch1";
++			resets = <&ccu RST_BUS_TCON_TV0>;
++			reset-names = "lcd";
++			power-domains = <&pck600 PD_VO1>;
++			status = "disabled";
++
++			ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				tcon_tv0_in: port@0 {
++					reg = <0>;
++
++					tcon_tv0_in_de_top: endpoint {
++						remote-endpoint = <&de_top_disp0_out_tcon_tv0>;
++					};
++				};
++
++				tcon_tv0_out: port@1 {
++					reg = <1>;
++
++					tcon_tv0_out_hdmi: endpoint {
++						remote-endpoint = <&hdmi_in_tcon_tv0>;
++					};
++				};
++			};
+ 		};
+ 
+ 		tcon_tv1: lcd-controller@5731000 {

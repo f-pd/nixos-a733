@@ -148,7 +148,7 @@ jobs:
 
       - uses: actions/download-artifact@v7
         with:
-          path: images
+          path: release-assets
           merge-multiple: true
 
       - name: Publish release
@@ -167,14 +167,14 @@ jobs:
             echo "| \`nixos-a733-$TAG.img.zst\` (mainline) | Linux $(jq -r .version kernel/version.json) |"
             echo "| \`nixos-a733-vendor-$TAG.img.zst\` (vendor) | manufacturer Linux $(jq -r .kernel.version vendor/sources.json) |"
           } > notes.md
-          ls -l images
+          ls -l release-assets
           gh release create "$TAG" \
             "${flags[@]}" \
             --target "$GITHUB_SHA" \
             --title "$TAG" \
             --notes-file notes.md \
             --generate-notes \
-            images/*
+            release-assets/*
 
   # The release pointer the boards read (modules/update.nix): an OCI
   # artifact on GHCR with the version, this commit's source and the source

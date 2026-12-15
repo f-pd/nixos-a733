@@ -46,6 +46,17 @@ with lib.kernel;
   TYPEC_FUSB302 = module;
   PWM_SUN8I = module;
 
+  # Audio: the I2S controllers, the HDMI transmitter's I2S input, the
+  # sound cards of the device tree and the Bluetooth PCM link.
+  SND_SUN4I_I2S = module;
+  DRM_DW_HDMI_I2S_AUDIO = module;
+  SND_SIMPLE_CARD = module;
+  SND_SOC_BT_SCO = module;
+
+  # Video decoding: Cedrus, stateless V4L2.
+  VIDEO_SUNXI = yes;
+  VIDEO_SUNXI_CEDRUS = module;
+
   # Built in: U-Boot hands over WDT_CPUS running with 16 s on it, and the
   # driver has to take it over before the root is mounted.
   SUNXI_WATCHDOG = yes;
