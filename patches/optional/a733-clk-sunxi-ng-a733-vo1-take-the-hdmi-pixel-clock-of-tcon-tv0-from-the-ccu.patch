@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Tue, 15 Dec 2026 11:11:09 +0000
+Subject: [PATCH] clk: sunxi-ng: a733-vo1: Take the HDMI pixel clock of TCON
+ TV0 from the CCU
+
+The HDMI side of TCON TV0 can take its clock from the PLL in the HDMI
+PHY's top block or from the CCU's hdmi-tv, which the "hdmi" input of
+this unit describes. Select the CCU, the BSP's "ccmu" clock source, so
+that the rate is set through the clock tree like the DisplayPort one.
+---
+ drivers/clk/sunxi-ng/ccu-sun60i-a733-vo1.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733-vo1.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733-vo1.c
+index c5fe8a3ed..c8ee22faf 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733-vo1.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733-vo1.c
+@@ -24,6 +24,11 @@
+ #include "ccu_mux.h"
+ 
+ #define VO1_TV_CLK_SRC_REG	0x000
++/*
++ * The HDMI side of TCON TV0 takes its clock from the HDMI PHY's PLL (0)
++ * or from the CCU (1). Only the CCU is described: the PHY's PLL stays off.
++ */
++#define VO1_TV0_HDMI_CLK_CCU	BIT(3)
+ #define VO1_MODULE_GATING_REG	0x020
+ 
+ /* The clock sources are set before the gates (user manual 4.1.4.4) */
+@@ -124,6 +129,9 @@ static int sun60i_a733_vo1_ccu_probe(struct platform_device *pdev)
+ 	if (IS_ERR(clk))
+ 		return dev_err_probe(dev, PTR_ERR(clk), "Failed to enable bus\n");
+ 
++	writel(readl(vo1->base + VO1_TV_CLK_SRC_REG) | VO1_TV0_HDMI_CLK_CCU,
++	       vo1->base + VO1_TV_CLK_SRC_REG);
++
+ 	return devm_sunxi_ccu_probe(dev, vo1->base, &sun60i_a733_vo1_ccu_desc);
+ }
+ 

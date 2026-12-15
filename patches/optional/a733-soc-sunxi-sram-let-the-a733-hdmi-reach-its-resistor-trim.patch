@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Tue, 15 Dec 2026 11:11:01 +0000
+Subject: [PATCH] soc: sunxi: sram: Let the A733 HDMI reach its resistor trim
+
+The HDMI PHY of the A733 takes its reference resistor setting from the
+resistor calibration block of the system control: the select bit in
+RESCAL_CTRL, which the USB 2 PHY already reaches, and its trim in the
+top byte of RES0_CTRL at 0x164. Add RES0_CTRL to the registers the
+regmap exposes.
+---
+ drivers/soc/sunxi/sunxi_sram.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/soc/sunxi/sunxi_sram.c b/drivers/soc/sunxi/sunxi_sram.c
+index cec1d1896..1ee9bf1e4 100644
+--- a/drivers/soc/sunxi/sunxi_sram.c
++++ b/drivers/soc/sunxi/sunxi_sram.c
+@@ -366,6 +366,7 @@ static const struct sunxi_sramc_variant sun60i_a733_sramc_variant = {
+ #define SUNXI_SRAM_EMAC_CLOCK_REG	0x30
+ #define SUNXI_SYS_LDO_CTRL_REG		0x150
+ #define SUNXI_SYS_RESCAL_CTRL_REG	0x160
++#define SUNXI_SYS_RESCAL_RES0_REG	0x164
+ #define SUNXI_SYS_RESCAL_RES1_REG	0x168
+ 
+ static bool sunxi_sram_regmap_accessible_reg(struct device *dev,
+@@ -381,6 +382,7 @@ static bool sunxi_sram_regmap_accessible_reg(struct device *dev,
+ 	if (reg == SUNXI_SYS_LDO_CTRL_REG && variant->has_ldo_ctrl)
+ 		return true;
+ 	if ((reg == SUNXI_SYS_RESCAL_CTRL_REG ||
++	     reg == SUNXI_SYS_RESCAL_RES0_REG ||
+ 	     reg == SUNXI_SYS_RESCAL_RES1_REG) && variant->has_rescal)
+ 		return true;
+ 

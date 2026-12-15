@@ -10,10 +10,18 @@ What the vendor image does and the mainline image does not yet. Each item
 is brought to "written and built" first; the board test is one round for
 all of them, on the first release that has them all.
 
+On the board, for HDMI: `dmesg | grep -i hdmi`. If dw-hdmi says the PHY
+type is unsupported, note the number it prints (HDMI_CONFIG2_ID): the glue
+assumes the DWC HDMI 2.0 TX PHY. Then `modetest -c` and a console on a
+1080p screen; 4K at 60 Hz needs the PHY tables above 340 MHz and
+scrambling. The display engine drives one display: HDMI or, with
+`hardware.a733.display = "usb-c"`, DisplayPort on the data port. Both at
+once need mixer 1 of the display engine, not described yet.
+
 | Feature | Mainline | Source |
 |---|---|---|
-| HDMI | not started | vendor kernel (GPL): DesignWare HDMI 2.0 with the Synopsys PHY and Allwinner's PHY PLL |
-| DisplayPort on the USB-C data port | written, builds: board patch `enable-displayport-on-the-usb-c-data-port`, pin assignments C, D, E; SBU bias for one plug orientation only | stack patches 0228-0358 (Cubie A7S), vendor device tree |
+| HDMI | written, builds: optional patches `a733-*hdmi*` (glue `sun60i_dw_hdmi`, TCON TV0, clocks), board patch `enable-hdmi`; the default display | vendor kernel (GPL): DesignWare HDMI 2.0 with the Synopsys PHY, pixel clock from the CCU |
+| DisplayPort on the USB-C data port | written, builds: board patches `wire-displayport-...` and `add-displayport-in-place-of-hdmi`, `hardware.a733.display = "usb-c"`; pin assignments C, D, E; SBU bias for one plug orientation only | stack patches 0228-0358 (Cubie A7S), vendor device tree |
 | Audio (HDMI, I2S0 on the header, I2S1 to Bluetooth) | not started | stack patches 0150-0154, vendor device tree |
 | Fan (PD5, PWM0 channel 5) | written, builds: board patch `add-the-fan`, active trips at 55 and 70 °C | vendor device tree |
 | microSD UHS (1.8 V signalling) | written, builds: board patch `enable-uhs-on-the-microsd-card`, SDR50 and SDR104 at up to 150 MHz | stack series a733-a7s-sd-uhs, vendor device tree |

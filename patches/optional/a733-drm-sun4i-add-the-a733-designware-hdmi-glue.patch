@@ -1,0 +1,532 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Tue, 15 Dec 2026 11:13:39 +0000
+Subject: [PATCH] drm/sun4i: Add the A733 DesignWare HDMI glue
+
+The A733 has a DesignWare HDMI 2.0 TX controller with a Synopsys HDMI
+2.0 TX PHY, which dw-hdmi drives through the PHY's I2C master. What it
+needs from the glue is ported from the Allwinner BSP kernel (sunxi_hdmi.c,
+phy_snps.c and phy_top.c):
+
+- the PHY settings: the BSP's MPLL table for this PHY, 8 bits per
+  colour, written to CPCE_CTRL, CURRCTRL and the PLL divider at 0x11,
+  the nearest entry when the clock is not in it, and its default drive
+  settings for TXTERM, VLEVCTRL and CKSYMTXCTRL;
+- the top block at 0xe0000 of the window: PHY power, HDMI pads, and the
+  pixel clock taken from the CCU with the block's own PLL output gated,
+  the BSP's "ccmu" clock source;
+- the reference resistor in the system control block: the board's own
+  resistor, or one calibration of the on-chip one.
+
+The pixel clock reaches the controller as the HDMI clock of TCON TV0 in
+VO1, whose rate follows the mode as on the other Allwinner SoCs.
+---
+ drivers/gpu/drm/sun4i/Kconfig          |  12 +
+ drivers/gpu/drm/sun4i/Makefile         |   1 +
+ drivers/gpu/drm/sun4i/sun60i_dw_hdmi.c | 465 +++++++++++++++++++++++++
+ 3 files changed, 478 insertions(+)
+ create mode 100644 drivers/gpu/drm/sun4i/sun60i_dw_hdmi.c
+
+diff --git a/drivers/gpu/drm/sun4i/Kconfig b/drivers/gpu/drm/sun4i/Kconfig
+index 01f808e1d..169d888f7 100644
+--- a/drivers/gpu/drm/sun4i/Kconfig
++++ b/drivers/gpu/drm/sun4i/Kconfig
+@@ -69,6 +69,18 @@ config DRM_SUN8I_DW_HDMI
+ 	  have a Display Engine 2.0 contain this controller. If M is
+ 	  selected the module will be called sun8i_dw_hdmi.
+ 
++config DRM_SUN60I_DW_HDMI
++	tristate "Support for the Allwinner A733 DesignWare HDMI"
++	depends on DRM_SUN4I
++	default DRM_SUN4I
++	select DRM_DW_HDMI
++	select MFD_SYSCON
++	help
++	  Choose this option if you have an Allwinner A733 SoC and want to
++	  use its HDMI output: a DesignWare HDMI 2.0 controller with a
++	  Synopsys PHY. If M is selected the module will be called
++	  sun60i_dw_hdmi.
++
+ config DRM_SUN8I_MIXER
+ 	tristate "Support for Allwinner Display Engine 2.0 Mixer"
+ 	default DRM_SUN4I
+diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
+index 4c4462fc0..88c2f6c55 100644
+--- a/drivers/gpu/drm/sun4i/Makefile
++++ b/drivers/gpu/drm/sun4i/Makefile
+@@ -40,3 +40,4 @@ obj-$(CONFIG_DRM_SUN8I_MIXER)	+= sun8i-mixer.o
+ obj-$(CONFIG_DRM_SUN8I_TCON_TOP) += sun8i_tcon_top.o
+ obj-$(CONFIG_DRM_SUN60I_DE_TOP) += sun60i_de_top.o
+ obj-$(CONFIG_DRM_SUN60I_DP)	+= sun60i_dp.o
++obj-$(CONFIG_DRM_SUN60I_DW_HDMI)	+= sun60i_dw_hdmi.o
+diff --git a/drivers/gpu/drm/sun4i/sun60i_dw_hdmi.c b/drivers/gpu/drm/sun4i/sun60i_dw_hdmi.c
+new file mode 100644
+index 000000000..e27c325de
+--- /dev/null
++++ b/drivers/gpu/drm/sun4i/sun60i_dw_hdmi.c
+@@ -0,0 +1,465 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Allwinner A733 HDMI: a DesignWare HDMI 2.0 transmitter with a Synopsys
++ * HDMI 2.0 TX PHY, behind a "top" block that powers the PHY and holds a
++ * PLL that can make the pixel clock.
++ *
++ * Ported from the Allwinner BSP kernel (sunxi_hdmi.c, phy_snps.c and
++ * phy_top.c, GPL-2.0-or-later) to the mainline dw-hdmi bridge. The pixel
++ * clock comes from the CCU (the BSP's "ccmu" clock source), through VO1 to
++ * TCON TV0, so the PLL of the top block stays off.
++ */
++
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/component.h>
++#include <linux/delay.h>
++#include <linux/io.h>
++#include <linux/mfd/syscon.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/regmap.h>
++#include <linux/regulator/consumer.h>
++#include <linux/reset.h>
++
++#include <drm/bridge/dw_hdmi.h>
++#include <drm/drm_bridge.h>
++#include <drm/drm_encoder.h>
++#include <drm/drm_managed.h>
++#include <drm/drm_modeset_helper_vtables.h>
++#include <drm/drm_of.h>
++#include <drm/drm_simple_kms_helper.h>
++
++/* Top block, at the end of the controller's register window */
++#define TOP_OFFSET			0xe0000
++#define TOP_SIZE			0x20000
++#define TOP_PHY_CFG0_REG		0x00
++#define  TOP_PHY_CFG0_RESET		BIT(0)
++#define  TOP_PHY_CFG0_PDDQ		BIT(1)
++#define  TOP_PHY_CFG0_TXPWRON		BIT(2)
++#define  TOP_PHY_CFG0_SVSRET		BIT(3)
++#define  TOP_PHY_CFG0_ENHPDRXSENSE	BIT(4)
++#define TOP_PHY_PAD_SEL_REG		0x04
++#define  TOP_PHY_PAD_SEL_GPIO		BIT(0)
++#define TOP_PHY_PLL_REG			0x20
++#define  TOP_PHY_PLL_OUTPUT_GATE	BIT(27)
++#define TOP_PHY_CLK_REG			0x24
++#define  TOP_PHY_CLK_OUT_CCU		BIT(8)
++
++/* Resistor calibration in the system control block */
++#define SYS_RESCAL_CTRL_REG		0x160
++#define  SYS_RESCAL_CTRL_HDMI_EXT_RES	BIT(12)
++#define SYS_RESCAL_RES0_REG		0x164
++#define  SYS_RESCAL_RES0_HDMI		GENMASK(31, 24)
++
++/* Registers of the Synopsys PHY, reached through the controller's I2C */
++#define PHY_CPCE_CTRL			0x06
++#define PHY_CKSYMTXCTRL			0x09
++#define PHY_VLEVCTRL			0x0e
++#define PHY_CURRCTRL			0x10
++#define PHY_PLLDIVCTRL			0x11
++#define PHY_TXTERM			0x19
++
++struct sun60i_hdmi_mpll {
++	unsigned long	clock;	/* kHz */
++	u16		cpce;
++	u16		curr;
++	u16		div;
++};
++
++/*
++ * The BSP's table for this PHY (product code C422-0), 8 bits per colour,
++ * no pixel repetition. The BSP takes the entry of the clock, or the
++ * nearest one.
++ */
++static const struct sun60i_hdmi_mpll sun60i_hdmi_mpll[] = {
++	{  25175, 0x0003, 0x0283, 0x0628 },
++	{  27000, 0x0003, 0x0283, 0x0628 },
++	{  33750, 0x0003, 0x0283, 0x0628 },
++	{  35500, 0x0003, 0x0283, 0x0628 },
++	{  36000, 0x0003, 0x0285, 0x0228 },
++	{  40000, 0x0003, 0x0285, 0x0228 },
++	{  44900, 0x0003, 0x0285, 0x0228 },
++	{  49500, 0x0002, 0x1183, 0x0614 },
++	{  50000, 0x0002, 0x1183, 0x0614 },
++	{  50350, 0x0002, 0x1183, 0x0614 },
++	{  54000, 0x0002, 0x1183, 0x0694 },
++	{  56250, 0x0002, 0x1183, 0x0614 },
++	{  59400, 0x0002, 0x1183, 0x0614 },
++	{  65000, 0x0002, 0x1183, 0x0614 },
++	{  68250, 0x0002, 0x1183, 0x0614 },
++	{  71000, 0x0002, 0x1183, 0x0614 },
++	{  72000, 0x0002, 0x1142, 0x0214 },
++	{  73250, 0x0002, 0x1142, 0x0214 },
++	{  74250, 0x0002, 0x1142, 0x0214 },
++	{  82500, 0x0002, 0x1142, 0x0214 },
++	{  90000, 0x0002, 0x1142, 0x0214 },
++	{  99000, 0x0001, 0x20c0, 0x060a },
++	{ 100700, 0x0001, 0x20c0, 0x060a },
++	{ 108000, 0x0001, 0x20c0, 0x060a },
++	{ 118000, 0x0001, 0x20c0, 0x060a },
++	{ 144000, 0x0001, 0x2080, 0x020a },
++	{ 148500, 0x0001, 0x2080, 0x020a },
++	{ 165000, 0x0001, 0x2080, 0x020a },
++	{ 180000, 0x0001, 0x2080, 0x020a },
++	{ 185625, 0x0000, 0x3040, 0x0605 },
++	{ 198000, 0x0000, 0x3040, 0x0605 },
++	{ 216000, 0x0000, 0x3040, 0x0605 },
++	{ 237600, 0x0000, 0x3040, 0x0605 },
++	{ 288000, 0x0000, 0x3041, 0x0205 },
++	{ 297000, 0x0000, 0x3041, 0x0205 },
++	{ 330000, 0x0000, 0x3041, 0x0205 },
++	{ 360000, 0x0640, 0x3041, 0x0205 },
++	{ 371250, 0x0640, 0x3041, 0x0205 },
++	{ 396000, 0x0640, 0x3041, 0x0205 },
++	{ 432000, 0x0640, 0x3041, 0x0205 },
++	{ 495000, 0x0640, 0x3080, 0x0005 },
++	{ 505250, 0x0640, 0x3080, 0x0005 },
++	{ 552750, 0x0640, 0x3080, 0x0005 },
++	{ 594000, 0x0640, 0x3080, 0x0005 },
++};
++
++struct sun60i_hdmi_drive {
++	unsigned long	max_clock;	/* kHz, exclusive */
++	u16		txterm;
++	u16		vlevctrl;
++	u16		cksymtxctrl;
++};
++
++/* The BSP's default drive settings for the A733 */
++static const struct sun60i_hdmi_drive sun60i_hdmi_drive[] = {
++	{ 165000, 0x0007, 0x8160, 0x8188 },
++	{ 340000, 0x0004, 0x8040, 0x8e85 },
++	{ 600001, 0x0000, 0x80c0, 0x82f6 },
++};
++
++struct sun60i_dw_hdmi {
++	struct device			*dev;
++	struct dw_hdmi			*hdmi;
++	struct drm_bridge		*bridge;
++	struct dw_hdmi_plat_data	plat_data;
++	void __iomem			*top;
++	struct regmap			*sysctrl;
++	struct clk			*clk_tmds;
++	struct reset_control		*resets;
++	struct regulator_bulk_data	supplies[2];
++	bool				ext_resistor;
++};
++
++struct sun60i_dw_hdmi_encoder {
++	struct drm_encoder	encoder;
++	struct sun60i_dw_hdmi	*hdmi;
++};
++
++static const struct sun60i_hdmi_mpll *sun60i_hdmi_find_mpll(unsigned long khz)
++{
++	const struct sun60i_hdmi_mpll *best = &sun60i_hdmi_mpll[0];
++	unsigned long diff = ULONG_MAX;
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(sun60i_hdmi_mpll); i++) {
++		unsigned long d = abs_diff(sun60i_hdmi_mpll[i].clock, khz);
++
++		if (d < diff) {
++			diff = d;
++			best = &sun60i_hdmi_mpll[i];
++		}
++	}
++
++	return best;
++}
++
++static int sun60i_hdmi_configure_phy(struct dw_hdmi *dw_hdmi, void *data,
++				     unsigned long mpixelclock)
++{
++	unsigned long khz = mpixelclock / 1000;
++	const struct sun60i_hdmi_mpll *mpll;
++	const struct sun60i_hdmi_drive *drive = NULL;
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(sun60i_hdmi_drive); i++) {
++		if (khz < sun60i_hdmi_drive[i].max_clock) {
++			drive = &sun60i_hdmi_drive[i];
++			break;
++		}
++	}
++	if (!drive)
++		return -EINVAL;
++
++	mpll = sun60i_hdmi_find_mpll(khz);
++
++	dw_hdmi_phy_i2c_write(dw_hdmi, mpll->cpce, PHY_CPCE_CTRL);
++	dw_hdmi_phy_i2c_write(dw_hdmi, mpll->curr, PHY_CURRCTRL);
++	dw_hdmi_phy_i2c_write(dw_hdmi, mpll->div, PHY_PLLDIVCTRL);
++
++	dw_hdmi_phy_i2c_write(dw_hdmi, drive->txterm, PHY_TXTERM);
++	dw_hdmi_phy_i2c_write(dw_hdmi, drive->vlevctrl, PHY_VLEVCTRL);
++	dw_hdmi_phy_i2c_write(dw_hdmi, drive->cksymtxctrl, PHY_CKSYMTXCTRL);
++
++	return 0;
++}
++
++static enum drm_mode_status
++sun60i_hdmi_mode_valid(struct dw_hdmi *dw_hdmi, void *data,
++		       const struct drm_display_info *info,
++		       const struct drm_display_mode *mode)
++{
++	/* The PHY tables end at 594 MHz, 4K at 60 Hz in RGB */
++	if (mode->clock < 25000)
++		return MODE_CLOCK_LOW;
++	if (mode->clock > 594000)
++		return MODE_CLOCK_HIGH;
++
++	return MODE_OK;
++}
++
++static void sun60i_hdmi_encoder_mode_set(struct drm_encoder *encoder,
++					 struct drm_display_mode *mode,
++					 struct drm_display_mode *adj_mode)
++{
++	struct sun60i_dw_hdmi_encoder *enc =
++		container_of(encoder, struct sun60i_dw_hdmi_encoder, encoder);
++
++	clk_set_rate(enc->hdmi->clk_tmds, mode->crtc_clock * 1000);
++}
++
++static const struct drm_encoder_helper_funcs sun60i_hdmi_encoder_helper_funcs = {
++	.mode_set = sun60i_hdmi_encoder_mode_set,
++};
++
++static int sun60i_dw_hdmi_bind(struct device *dev, struct device *master,
++			       void *data)
++{
++	struct sun60i_dw_hdmi *hdmi = dev_get_drvdata(dev);
++	struct sun60i_dw_hdmi_encoder *enc;
++	struct drm_device *drm = data;
++	struct drm_encoder *encoder;
++
++	enc = drmm_simple_encoder_alloc(drm, struct sun60i_dw_hdmi_encoder,
++					encoder, DRM_MODE_ENCODER_TMDS);
++	if (IS_ERR(enc))
++		return PTR_ERR(enc);
++
++	enc->hdmi = hdmi;
++	encoder = &enc->encoder;
++
++	encoder->possible_crtcs = drm_of_find_possible_crtcs(drm, dev->of_node);
++	if (!encoder->possible_crtcs)
++		return -EPROBE_DEFER;
++
++	drm_encoder_helper_add(encoder, &sun60i_hdmi_encoder_helper_funcs);
++
++	return drm_bridge_attach(encoder, hdmi->bridge, NULL, 0);
++}
++
++static const struct component_ops sun60i_dw_hdmi_ops = {
++	.bind	= sun60i_dw_hdmi_bind,
++};
++
++/*
++ * The BSP's board init: with the board's own reference resistor the
++ * calibration is skipped and the on-chip trim cleared; without it the
++ * on-chip resistor is calibrated once.
++ */
++static int sun60i_hdmi_rescal(struct sun60i_dw_hdmi *hdmi)
++{
++	int ret;
++
++	if (hdmi->ext_resistor) {
++		ret = regmap_set_bits(hdmi->sysctrl, SYS_RESCAL_CTRL_REG,
++				      SYS_RESCAL_CTRL_HDMI_EXT_RES);
++		if (ret)
++			return ret;
++
++		return regmap_clear_bits(hdmi->sysctrl, SYS_RESCAL_RES0_REG,
++					 SYS_RESCAL_RES0_HDMI);
++	}
++
++	regmap_clear_bits(hdmi->sysctrl, SYS_RESCAL_CTRL_REG, BIT(0));
++	regmap_clear_bits(hdmi->sysctrl, SYS_RESCAL_CTRL_REG,
++			  SYS_RESCAL_CTRL_HDMI_EXT_RES);
++	regmap_set_bits(hdmi->sysctrl, SYS_RESCAL_CTRL_REG, BIT(1));
++	regmap_set_bits(hdmi->sysctrl, SYS_RESCAL_CTRL_REG, BIT(0));
++	udelay(200);
++	regmap_clear_bits(hdmi->sysctrl, SYS_RESCAL_CTRL_REG, BIT(1));
++
++	return regmap_clear_bits(hdmi->sysctrl, SYS_RESCAL_CTRL_REG, BIT(0));
++}
++
++/*
++ * Power the PHY up from the top block, send the HDMI signals to the
++ * HDMI pads and take the pixel clock from the CCU, with the top block's
++ * own PLL output gated, as the BSP does for its "ccmu" clock source.
++ */
++static void sun60i_hdmi_top_init(struct sun60i_dw_hdmi *hdmi)
++{
++	u32 val;
++
++	val = readl(hdmi->top + TOP_PHY_CFG0_REG);
++	val &= ~TOP_PHY_CFG0_SVSRET;
++	val |= TOP_PHY_CFG0_RESET | TOP_PHY_CFG0_PDDQ | TOP_PHY_CFG0_TXPWRON |
++	       TOP_PHY_CFG0_ENHPDRXSENSE;
++	writel(val, hdmi->top + TOP_PHY_CFG0_REG);
++
++	val = readl(hdmi->top + TOP_PHY_PAD_SEL_REG);
++	writel(val & ~TOP_PHY_PAD_SEL_GPIO, hdmi->top + TOP_PHY_PAD_SEL_REG);
++
++	val = readl(hdmi->top + TOP_PHY_PLL_REG);
++	writel(val & ~TOP_PHY_PLL_OUTPUT_GATE, hdmi->top + TOP_PHY_PLL_REG);
++
++	val = readl(hdmi->top + TOP_PHY_CLK_REG);
++	writel(val | TOP_PHY_CLK_OUT_CCU, hdmi->top + TOP_PHY_CLK_REG);
++}
++
++static void sun60i_hdmi_top_exit(struct sun60i_dw_hdmi *hdmi)
++{
++	u32 val;
++
++	val = readl(hdmi->top + TOP_PHY_CFG0_REG);
++	val &= ~(TOP_PHY_CFG0_RESET | TOP_PHY_CFG0_PDDQ | TOP_PHY_CFG0_TXPWRON |
++		 TOP_PHY_CFG0_SVSRET | TOP_PHY_CFG0_ENHPDRXSENSE);
++	writel(val, hdmi->top + TOP_PHY_CFG0_REG);
++}
++
++static int sun60i_dw_hdmi_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct dw_hdmi_plat_data *plat_data;
++	struct sun60i_dw_hdmi *hdmi;
++	struct resource *res;
++	int ret;
++
++	hdmi = devm_kzalloc(dev, sizeof(*hdmi), GFP_KERNEL);
++	if (!hdmi)
++		return -ENOMEM;
++
++	hdmi->dev = dev;
++	plat_data = &hdmi->plat_data;
++
++	/*
++	 * dw_hdmi_probe() requests the whole window for the controller, so
++	 * map the top block without requesting it again.
++	 */
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (!res || resource_size(res) < TOP_OFFSET + TOP_SIZE)
++		return dev_err_probe(dev, -EINVAL, "Register window too small\n");
++
++	hdmi->top = devm_ioremap(dev, res->start + TOP_OFFSET, TOP_SIZE);
++	if (!hdmi->top)
++		return -ENOMEM;
++
++	hdmi->sysctrl = syscon_regmap_lookup_by_phandle(dev->of_node,
++							"allwinner,sram");
++	if (IS_ERR(hdmi->sysctrl))
++		return dev_err_probe(dev, PTR_ERR(hdmi->sysctrl),
++				     "Couldn't get the system control block\n");
++
++	hdmi->ext_resistor = of_property_read_bool(dev->of_node,
++						   "allwinner,external-resistor");
++
++	hdmi->resets = devm_reset_control_array_get_exclusive(dev);
++	if (IS_ERR(hdmi->resets))
++		return dev_err_probe(dev, PTR_ERR(hdmi->resets),
++				     "Couldn't get the resets\n");
++
++	hdmi->clk_tmds = devm_clk_get_enabled(dev, "tmds");
++	if (IS_ERR(hdmi->clk_tmds))
++		return dev_err_probe(dev, PTR_ERR(hdmi->clk_tmds),
++				     "Couldn't get the tmds clock\n");
++
++	hdmi->supplies[0].supply = "vdd";
++	hdmi->supplies[1].supply = "vcc";
++	ret = devm_regulator_bulk_get(dev, ARRAY_SIZE(hdmi->supplies),
++				      hdmi->supplies);
++	if (ret)
++		return dev_err_probe(dev, ret, "Couldn't get the supplies\n");
++
++	ret = regulator_bulk_enable(ARRAY_SIZE(hdmi->supplies), hdmi->supplies);
++	if (ret)
++		return dev_err_probe(dev, ret, "Couldn't enable the supplies\n");
++
++	ret = reset_control_deassert(hdmi->resets);
++	if (ret) {
++		dev_err(dev, "Couldn't deassert the resets\n");
++		goto err_disable_supplies;
++	}
++
++	ret = sun60i_hdmi_rescal(hdmi);
++	if (ret) {
++		dev_err(dev, "Couldn't set up the resistor calibration\n");
++		goto err_assert_resets;
++	}
++
++	sun60i_hdmi_top_init(hdmi);
++
++	plat_data->mode_valid = sun60i_hdmi_mode_valid;
++	plat_data->configure_phy = sun60i_hdmi_configure_phy;
++	plat_data->use_drm_infoframe = true;
++	plat_data->priv_data = hdmi;
++
++	platform_set_drvdata(pdev, hdmi);
++
++	hdmi->hdmi = dw_hdmi_probe(pdev, plat_data);
++	if (IS_ERR(hdmi->hdmi)) {
++		ret = PTR_ERR(hdmi->hdmi);
++		goto err_top_exit;
++	}
++
++	hdmi->bridge = of_drm_find_and_get_bridge(dev->of_node);
++	if (!hdmi->bridge) {
++		ret = -ENODEV;
++		goto err_remove;
++	}
++
++	ret = component_add(dev, &sun60i_dw_hdmi_ops);
++	if (ret)
++		goto err_put_bridge;
++
++	return 0;
++
++err_put_bridge:
++	drm_bridge_put(hdmi->bridge);
++err_remove:
++	dw_hdmi_remove(hdmi->hdmi);
++err_top_exit:
++	sun60i_hdmi_top_exit(hdmi);
++err_assert_resets:
++	reset_control_assert(hdmi->resets);
++err_disable_supplies:
++	regulator_bulk_disable(ARRAY_SIZE(hdmi->supplies), hdmi->supplies);
++
++	return ret;
++}
++
++static void sun60i_dw_hdmi_remove(struct platform_device *pdev)
++{
++	struct sun60i_dw_hdmi *hdmi = platform_get_drvdata(pdev);
++
++	component_del(&pdev->dev, &sun60i_dw_hdmi_ops);
++
++	drm_bridge_put(hdmi->bridge);
++	dw_hdmi_remove(hdmi->hdmi);
++	sun60i_hdmi_top_exit(hdmi);
++	reset_control_assert(hdmi->resets);
++	regulator_bulk_disable(ARRAY_SIZE(hdmi->supplies), hdmi->supplies);
++}
++
++static const struct of_device_id sun60i_dw_hdmi_dt_ids[] = {
++	{ .compatible = "allwinner,sun60i-a733-dw-hdmi" },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, sun60i_dw_hdmi_dt_ids);
++
++static struct platform_driver sun60i_dw_hdmi_driver = {
++	.probe	= sun60i_dw_hdmi_probe,
++	.remove	= sun60i_dw_hdmi_remove,
++	.driver	= {
++		.name		= "sun60i-dw-hdmi",
++		.of_match_table	= sun60i_dw_hdmi_dt_ids,
++	},
++};
++module_platform_driver(sun60i_dw_hdmi_driver);
++
++MODULE_DESCRIPTION("Allwinner A733 DesignWare HDMI bridge");
++MODULE_LICENSE("GPL");
