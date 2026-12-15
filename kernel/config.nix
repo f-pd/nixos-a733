@@ -53,6 +53,10 @@ with lib.kernel;
   SND_SIMPLE_CARD = module;
   SND_SOC_BT_SCO = module;
 
+  # Video decoding: Cedrus, stateless V4L2.
+  VIDEO_SUNXI = yes;
+  VIDEO_SUNXI_CEDRUS = module;
+
   # Built in: U-Boot hands over WDT_CPUS running with 16 s on it, and the
   # driver has to take it over before the root is mounted.
   SUNXI_WATCHDOG = yes;

@@ -71,13 +71,14 @@ model of its Cubie A7S tree.
 | HDMI | the default display: mixer 0, TCON TV0 (number 4 in the display engine's mux), the DesignWare HDMI 2.0 controller with its Synopsys PHY. The glue (`sun60i_dw_hdmi`, ours, after the vendor kernel's `sunxi_hdmi`, `phy_snps`, `phy_top`) writes the vendor's PHY tables, powers the PHY from its top block, takes the pixel clock from the CCU's `hdmi-tv` on PLL_VIDEO1 through VO1 (the vendor's "ccmu" source; the vendor board uses the PHY's own PLL) and selects the board's reference resistor. Supplies DCDC2 (left at the boot chain's voltage) and CLDO2. Not yet run on the board |
 | DisplayPort | in place of HDMI, `hardware.a733.display = "usb-c"` (tree `sun60i-a733-orangepi-zero3w-usb-c-dp.dtb`, the base tree with an overlay) on the Type-C data port: mixer 0, TCON TV1, the DisplayPort transmitter, combo PHY 0 with the DisplayPort lanes inverted (the vendor's `lane_invert`), AUX on SBU; alternate mode with pin assignments C, D and E through the FUSB302, which hands the hot plug state to DRM. SBU1-DC and SBU2-DC (PL10, PL11) are set for a plug the right way up. Not yet run on the board |
 | Audio | I2S3 into the HDMI transmitter (dw-hdmi's I2S input, card `HDMI`) or, with the DisplayPort tree, into the DisplayPort transmitter (card `DisplayPort`); I2S1 on PG11 to PG14 to the Bluetooth module's PCM pins (card `Bluetooth`, DSP A, two 16-bit slots, as the vendor tree); I2S0's pins on the 40-pin header (7, 12, 35, 38, 40) described, the controller left off. Not yet run on the board |
+| Video decoder | Cedrus on the A733 decoder (`video-codec@1c0e000`): MPEG-2, H.264 and H.265 8-bit with the H6's register programming, module clock 624 MHz from VE0PLL, behind IOMMU 1. Not yet run on the board |
 | DSU frequency scaling | the SoC's DSU table on DCDC5, shared with the A55 as in the vendor device tree; the DSU's PLL changes rate in place with linear frequency modulation, as in the vendor kernel, and the AXI divider is left as the boot firmware set it. Not yet run on the board. Before (2026-12-12): a relock parked on `pll-periph0-600m` stopped the SoC; at 910 MHz, reached through a park on the oscillator, two cores locked up |
 
 Left out, and why:
 
 | Not described | Reason |
 |---|---|
-| Video engine | optional layer |
+| Video encoder | no open driver for this engine generation, see `TODO.md` |
 | 32 kHz crystal | marked optional in the schematic; whether Y2 is fitted has to be seen on the board |
 | Header functions, cameras, LCD, touch | nothing to attach yet |
 | Inputs of the PMIC's regulator groups | the schematic sheet was not read for them |
