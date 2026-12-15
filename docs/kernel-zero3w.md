@@ -57,7 +57,7 @@ model of its Cubie A7S tree.
 | Console | UART0 on PB9, PB10 |
 | Oscillator | 26 MHz |
 | BL31 | `reserved-memory`, `0x40000000`, 256 KiB, `no-map` |
-| microSD | `mmc0`, 4 bit, card supply from DCDC1; 3.3 V signalling only. Card detect on PF6, low with a card, with the pin's pull-up as in the vendor device tree; without it PF6 never reported a card (2026-12-12). Not yet run on the board with the pull-up |
+| microSD | `mmc0`, 4 bit, card supply from DCDC1; UHS SDR50 and SDR104 up to 150 MHz (the vendor's cap), bank PF switching between VCC-IO and VCC18-PF (CLDO5) through the pin state, as on the Cubie A7S; not yet run on the board. Card detect on PF6, low with a card, with the pin's pull-up as in the vendor device tree; without it PF6 never reported a card (2026-12-12). Not yet run on the board with the pull-up |
 | PMIC | AXP318W at `0x36` on `r_i2c0`, interrupt on NMI. Three outputs are named, always on, at the schematic's voltage: DCDC1 (3.3 V), DCDC8 (1.8 V), SWOUT2 (`VCC-IO`). Every other output is left as the boot chain set it |
 | Pin bank supplies | PB, PD, PE, PF from SWOUT2; PC, PG, PH, PJ, PK, PM from DCDC8; PL not named (it carries the PMIC's own bus) |
 | Type-C data port | FUSB302 at `0x22` on `r_i2c1` (PL12, PL13), interrupt PL9, VBUS switch on PL8; USB host on the DWC3 (`usb3`), its USB 2 PHY and the combo PHY with orientation switching |
@@ -76,7 +76,6 @@ Left out, and why:
 |---|---|
 | HDMI | the stack drives DisplayPort, not HDMI |
 | DisplayPort on the data port, audio, video engine | optional layer; they need a second, optional device tree patch on top of ours |
-| UHS modes of the card | need bank PF at 1.8 V from CLDO5; the stack has the pin states for it, the board side is not written |
 | 32 kHz crystal | marked optional in the schematic; whether Y2 is fitted has to be seen on the board |
 | Header functions, cameras, LCD, touch | nothing to attach yet |
 | Inputs of the PMIC's regulator groups | the schematic sheet was not read for them |
