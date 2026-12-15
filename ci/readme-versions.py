@@ -182,7 +182,7 @@ def versions_block():
         "",
         "### Mainline",
         "",
-        "Built in CI, not yet run on a board.",
+        "Runs on the Orange Pi Zero 3W. Published under Releases.",
         "",
         *mainline(),
         "",
@@ -197,13 +197,17 @@ def versions_block():
 
 def download_block():
     tag = "v" + (ROOT / "VERSION").read_text().strip()
-    img = f"nixos-a733-vendor-{tag}.img.zst"
-    return [
-        "```",
-        f"sha256sum -c {img}.sha256",
-        f"zstd -dc {img} | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress",
-        "```",
-    ]
+    lines = ["```"]
+    for comment, img in (
+        ("# mainline", f"nixos-a733-{tag}.img.zst"),
+        ("# or vendor", f"nixos-a733-vendor-{tag}.img.zst"),
+    ):
+        lines += [
+            comment,
+            f"sha256sum -c {img}.sha256",
+            f"zstd -dc {img} | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress",
+        ]
+    return lines + ["```"]
 
 
 def replace(text, name, lines):

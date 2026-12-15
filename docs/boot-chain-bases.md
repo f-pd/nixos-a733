@@ -106,7 +106,7 @@ firmware"). It cannot be replaced and has no redistribution grant.
   the tree.
 - Every derivation that holds it has `nopublish` in its name: the payload, the firmware.
   The Cachix push filter of the three workflows drops those paths; images were already
-  dropped. Nothing of it is uploaded as a workflow artifact or attached to a release.
+  dropped.
 - `spl-zero-payload` is the same SPL with zeros in place of the firmware. That one is
   uploaded by CI, ELF and map included.
 
