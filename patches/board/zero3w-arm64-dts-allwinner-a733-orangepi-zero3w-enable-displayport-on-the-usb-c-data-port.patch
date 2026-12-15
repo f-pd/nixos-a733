@@ -1,0 +1,174 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Tue, 15 Dec 2026 11:03:10 +0000
+Subject: [PATCH] arm64: dts: allwinner: a733: orangepi-zero3w: Enable
+ DisplayPort on the USB-C data port
+
+The data port carries the four lanes of combo PHY 0 and the AUX channel
+on SBU (sheet 11 of the schematic). Enable the display pipeline that the
+Cubie A7S uses, mixer 0 through TCON TV1 to the DisplayPort transmitter,
+offer DisplayPort alternate mode with pin assignments C, D and E, and
+invert the DisplayPort lanes of the combo PHY, as the vendor device tree
+does on this board. The FUSB302 driver already hands the hot plug state
+from the alternate mode to DRM.
+
+SBU1-DC (PL10) and SBU2-DC (PL11) bias the AC-coupled SBU lines; set
+them for a plug the right way up, AUX+ low and AUX- high. They do not
+follow the orientation yet.
+---
+ .../allwinner/sun60i-a733-orangepi-zero3w.dts | 84 ++++++++++++++++++-
+ 1 file changed, 83 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
+index abaa8c318..db5d69ad6 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
+@@ -14,6 +14,7 @@
+ 
+ #include <dt-bindings/gpio/gpio.h>
+ #include <dt-bindings/leds/common.h>
++#include <dt-bindings/phy/phy.h>
+ #include <dt-bindings/usb/pd.h>
+ 
+ / {
+@@ -131,9 +132,17 @@ reg_vcc5v: regulator-vcc5v {
+ 	};
+ };
+ 
+-/* The Type-C data port: USB 3 on two of the four lanes, either way up */
++/*
++ * The Type-C data port: USB 3 on two of the four lanes, either way up, and
++ * DisplayPort on the other two or on all four. The vendor tree inverts
++ * every DisplayPort lane of the combo PHY on this board (lane_invert), as
++ * the Cubie A7S does.
++ */
+ &combophy0 {
+ 	orientation-switch;
++	mode-switch;
++	tx-polarity = <PHY_POL_INVERT>, <PHY_POL_NORMAL>;
++	tx-polarity-names = "dp", "usb-ss";
+ 	status = "okay";
+ 
+ 	port {
+@@ -147,6 +156,29 @@ &combophy1 {
+ 	status = "okay";
+ };
+ 
++&de {
++	status = "okay";
++};
++
++&de_top {
++	status = "okay";
++};
++
++/* DisplayPort on the Type-C data port, its AUX channel on SBU */
++&dp {
++	status = "okay";
++};
++
++&dp_aux_phy {
++	status = "okay";
++};
++
++&dp_out {
++	dp_out_usbc: endpoint {
++		remote-endpoint = <&usbc_sbu>;
++	};
++};
++
+ &cpu0 {
+ 	operating-points-v2 = <&cluster0_opp>;
+ 	cpu-supply = <&reg_dcdc5>;	/* VDD-CPUL */
+@@ -245,6 +277,10 @@ &gpu {
+  * 1.8 V), chosen by the pin state, as on the Cubie A7S. The vendor tree
+  * caps the clock at 150 MHz on this board.
+  */
++&mixer0 {
++	status = "okay";
++};
++
+ &mmc0 {
+ 	pinctrl-names = "default", "sdmmc-3v3", "sdmmc-1v8";
+ 	pinctrl-1 = <&mmc0_3v3_pins>, <&mmc0_clk_pin>;
+@@ -439,6 +475,14 @@ connector {
+ 			typec-power-opmode = "default";
+ 			source-pdos = <PDO_FIXED(5000, 900, PDO_FIXED_USB_COMM)>;
+ 
++			/* DisplayPort alternate mode, pin assignments C, D and E */
++			altmodes {
++				displayport {
++					svid = /bits/ 16 <0xff01>;
++					vdo = <0x00001c46>;
++				};
++			};
++
+ 			ports {
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+@@ -458,6 +502,14 @@ usbc_ss: endpoint {
+ 						remote-endpoint = <&combophy0_ss>;
+ 					};
+ 				};
++
++				port@2 {
++					reg = <2>;
++
++					usbc_sbu: endpoint {
++						remote-endpoint = <&dp_out_usbc>;
++					};
++				};
+ 			};
+ 		};
+ 	};
+@@ -467,6 +519,27 @@ &r_pio {
+ 	/* No vcc-pl-supply: see SWOUT2 */
+ 	vcc-pm-supply = <&reg_dcdc8>;
+ 
++	/*
++	 * SBU1-DC (PL10) and SBU2-DC (PL11) bias the AC-coupled SBU lines
++	 * through 100 kOhm (sheet 11). A DisplayPort source pulls AUX+ down
++	 * and AUX- up; with the plug the right way up AUX+ is on SBU1. The
++	 * bias does not follow the orientation yet: the vendor kernel leaves
++	 * both pins alone.
++	 */
++	sbu1-dc-hog {
++		gpio-hog;
++		gpios = <0 10 GPIO_ACTIVE_HIGH>; /* PL10 */
++		output-low;
++		line-name = "sbu1-dc";
++	};
++
++	sbu2-dc-hog {
++		gpio-hog;
++		gpios = <0 11 GPIO_ACTIVE_HIGH>; /* PL11 */
++		output-high;
++		line-name = "sbu2-dc";
++	};
++
+ 	/*
+ 	 * Bluetooth core of the module, kept awake: its low power mode is
+ 	 * not used, so BT_WAKE (PM3) stays high and BT_HOST_WAKE (PM4) is
+@@ -489,6 +562,11 @@ bt-wake-hog {
+ 	};
+ };
+ 
++/* TCON TV1 feeds the DisplayPort transmitter */
++&tcon_tv1 {
++	status = "okay";
++};
++
+ /* PB9 TX, PB10 RX, on pins 8 and 10 of the 40-pin header */
+ &uart0 {
+ 	pinctrl-names = "default";
+@@ -536,6 +614,10 @@ &usbphy {
+ 	status = "okay";
+ };
+ 
++&vo1_ccu {
++	status = "okay";
++};
++
+ /*
+  * The fan cools both CPU clusters, as in the vendor device tree: it
+  * starts at 55 °C and runs flat out from 70 °C, well before the passive

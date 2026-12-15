@@ -30,7 +30,7 @@ modules below from its own flake and builds its own image.
 [![build](https://img.shields.io/github/actions/workflow/status/f-pd/nixos-a733/build.yml?branch=develop&label=develop%20build)](https://github.com/f-pd/nixos-a733/actions/workflows/build.yml)
 
 <!-- versions:start -->
-nixos-a733 **7.3.9-r1**. These tables are written by `ci/readme-versions.py`
+nixos-a733 **7.3.9-r2**. These tables are written by `ci/readme-versions.py`
 from the files that pin each component, so they always match the branch they
 are on: on `main` the latest release, on
 [`develop`](https://github.com/f-pd/nixos-a733/blob/develop/README.md#builds) what the
@@ -172,11 +172,11 @@ Ready SD images are on the
 <!-- download:start -->
 ```
 # mainline
-sha256sum -c nixos-a733-v7.3.9-r1.img.zst.sha256
-zstd -dc nixos-a733-v7.3.9-r1.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-v7.3.9-r2.img.zst.sha256
+zstd -dc nixos-a733-v7.3.9-r2.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 # or vendor
-sha256sum -c nixos-a733-vendor-v7.3.9-r1.img.zst.sha256
-zstd -dc nixos-a733-vendor-v7.3.9-r1.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-vendor-v7.3.9-r2.img.zst.sha256
+zstd -dc nixos-a733-vendor-v7.3.9-r2.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 <!-- download:end -->
 
@@ -195,7 +195,8 @@ UART0 on the 40-pin header: pin 6 ground, pin 8 TX, pin 10 RX, 115200 baud,
 The generic images turn on `hardware.a733.welcome.enable`
 (`modules/welcome.nix`, `modules/welcome-info.sh`).
 
-Above the login prompt, on the serial console and on HDMI:
+Above the login prompt, on the serial console and, on the vendor image, on
+HDMI (the mainline image has no HDMI output yet, see `TODO.md`):
 
 - the NixOS snowflake in the colours of the pride flag, one per lambda. Each
   time the prompt appears the colours turn around it twice and stop where
@@ -223,7 +224,7 @@ overview once logged in.
 
 The first login:
 
-- Log in as `root` on the serial console or on HDMI. Root has no password
+- Log in as `root` on the serial console (or on HDMI, vendor image). Root has no password
   yet, so none is asked, and the login prompt makes you choose one. You are
   then asked whether your terminal shows Nerd Font icons, and for the name
   and the password of the main user, which can use `sudo`. Ctrl-C skips a
@@ -235,7 +236,7 @@ The first login:
 - Wi-Fi and Bluetooth are off: they share the antenna, and transmitting
   without it can burn the radio's amplifiers. The board has no Ethernet, so
   the welcome screen says so. Connect the antenna, log in on the serial console
-  or HDMI, run `radio on` and confirm, then `nmtui` to join a network. The
+  (or HDMI, vendor image), run `radio on` and confirm, then `nmtui` to join a network. The
   radio then stays on across reboots until `radio off`.
 - SSH starts once an account has a password, so not before the first login.
   Root cannot log in over SSH with a password; the main user can.
@@ -286,7 +287,8 @@ board off after a minute or two, put the card in a computer and open:
 No `a733-uboot.txt` means U-Boot never ran `boot.scr`: boot0, U-Boot or the
 card itself. `a733-uboot.txt` without `a733-initrd-*` files means the kernel
 did not get as far as stage 1. The status LED blinks in a heartbeat pattern
-while the kernel runs, and the console is also on HDMI (`tty1`).
+while the kernel runs, and on the vendor image the console is also on HDMI
+(`tty1`).
 
 `hardware.a733.bootLog.enable` turns the Linux part on for a host's own image;
 `boot.scr` of the vendor variant always writes its file.
