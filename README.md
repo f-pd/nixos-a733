@@ -30,7 +30,7 @@ modules below from its own flake and builds its own image.
 [![build](https://img.shields.io/github/actions/workflow/status/f-pd/nixos-a733/build.yml?branch=develop&label=develop%20build)](https://github.com/f-pd/nixos-a733/actions/workflows/build.yml)
 
 <!-- versions:start -->
-nixos-a733 **7.3.9-r2**. These tables are written by `ci/readme-versions.py`
+nixos-a733 **7.3.9-r3**. These tables are written by `ci/readme-versions.py`
 from the files that pin each component, so they always match the branch they
 are on: on `main` the latest release, on
 [`develop`](https://github.com/f-pd/nixos-a733/blob/develop/README.md#builds) what the
@@ -44,7 +44,7 @@ Runs on the Orange Pi Zero 3W. Published under Releases.
 |-----------|---------|--------|
 | NixOS (nixpkgs) | `nixos-26.11` of 2026-12-12 | [`ff8c166`](https://github.com/NixOS/nixpkgs/commit/ff8c1669a92f2e940794464130164ea73ed8c9a6) |
 | Linux, latest stable | [7.3.9](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.9) | kernel.org, `kernel/version.json`, moved nightly by `kernel-bump` |
-| A733 patches | 244 base, 139 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
+| A733 patches | 244 base, 141 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
 | TF-A | [`3d425f4`](https://github.com/TrustedFirmware-A/trusted-firmware-a/commit/3d425f4f459820a44d24b23464dbc09d6baab7bb) + 18 patches | [`TrustedFirmware-A/trusted-firmware-a`](https://github.com/TrustedFirmware-A/trusted-firmware-a/tree/master) `master` |
 | U-Boot | [`d79733d`](https://github.com/radxa/u-boot/commit/d79733d67cc54120a7897f7dba9cb84611acfb4c) + 11 patches | [`radxa/u-boot`](https://github.com/radxa/u-boot/tree/u-boot-dlan17) `u-boot-dlan17` |
 | Wi-Fi/BT driver (AIC8800D80) | RFC v3 @ [`c4a462f`](https://github.com/tcmichals/cubie-a5e/commit/c4a462f440769905c49ee48abb241afec39bbf7a) + 4 patches | [`tcmichals/cubie-a5e`](https://github.com/tcmichals/cubie-a5e/tree/c4a462f440769905c49ee48abb241afec39bbf7a/aic8800-rfcv3) `aic8800-rfcv3` |
@@ -172,11 +172,11 @@ Ready SD images are on the
 <!-- download:start -->
 ```
 # mainline
-sha256sum -c nixos-a733-v7.3.9-r2.img.zst.sha256
-zstd -dc nixos-a733-v7.3.9-r2.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-v7.3.9-r3.img.zst.sha256
+zstd -dc nixos-a733-v7.3.9-r3.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 # or vendor
-sha256sum -c nixos-a733-vendor-v7.3.9-r2.img.zst.sha256
-zstd -dc nixos-a733-vendor-v7.3.9-r2.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-vendor-v7.3.9-r3.img.zst.sha256
+zstd -dc nixos-a733-vendor-v7.3.9-r3.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 <!-- download:end -->
 
