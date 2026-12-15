@@ -2674,6 +2674,18 @@
       "description": "arm64: dts: allwinner: a733: Add TCON TV0 and the HDMI transmitter"
     },
     {
+      "file": "a733-media-cedrus-add-the-a733-video-decoder.patch",
+      "layer": "optional",
+      "origin": "this repository, after Armbian's sun55i-a523 Cedrus variant (https://github.com/armbian/build/blob/main/patch/kernel/archive/sunxi-7.3/patches.armbian/drv-staging-media-sunxi-cedrus-add-sun55i-a523-video-engine.patch) and the vendor kernel's cedar_ve (https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-6.6-sun60iw2/bsp/drivers/ve/cedar-ve)",
+      "description": "media: cedrus: Add the A733 video decoder"
+    },
+    {
+      "file": "a733-arm64-dts-allwinner-a733-enable-the-video-decoder.patch",
+      "layer": "optional",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: Enable the video decoder"
+    },
+    {
       "file": "zero3w-dt-bindings-arm-sunxi-add-the-xunlong-orange-pi-zero-3w.patch",
       "layer": "board",
       "origin": "this repository",

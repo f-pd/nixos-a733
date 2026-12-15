@@ -18,6 +18,11 @@ scrambling. The display engine drives one display: HDMI or, with
 `hardware.a733.display = "usb-c"`, DisplayPort on the data port. Both at
 once need mixer 1 of the display engine, not described yet.
 
+For video decode: `v4l2-ctl -d /dev/video0 --list-formats-out` should list
+MPEG-2, H.264 and H.265 slices; then a clip through GStreamer's
+`v4l2slh264dec` or FFmpeg's `-hwaccel v4l2request`. A timeout ("frame
+processing timed out") means the register layout differs from the H6's.
+
 For audio: `aplay -l` lists `HDMI` and `Bluetooth`; `speaker-test -D
 hw:HDMI -c 2` on a screen with speakers. Bluetooth voice over the PCM pins
 also needs the module to send SCO to its PCM pins rather than over HCI,
@@ -31,7 +36,8 @@ SCO over HCI as usual.
 | Audio (HDMI, I2S0 on the header, I2S1 to Bluetooth) | written, builds: board patch `add-the-sound-cards`. Cards `HDMI` (I2S3; `DisplayPort` instead with `hardware.a733.display = "usb-c"`), `Bluetooth` (I2S1 to the module's PCM pins); I2S0 gets its header pins only, for an overlay with the attached codec. HDMI audio is stereo: more channels need I2S3's other three data lines mapped | stack patches 0150-0154 and DisplayPort audio (Cubie A7S), vendor device tree |
 | Fan (PD5, PWM0 channel 5) | written, builds: board patch `add-the-fan`, active trips at 55 and 70 °C | vendor device tree |
 | microSD UHS (1.8 V signalling) | written, builds: board patch `enable-uhs-on-the-microsd-card`, SDR50 and SDR104 at up to 150 MHz | stack series a733-a7s-sd-uhs, vendor device tree |
-| Video decode and encode | not started | stack series a733-ve-base (nodes only) |
+| Video decode | written, builds: optional patches `a733-media-cedrus-add-the-a733-video-decoder` and `a733-arm64-dts-allwinner-a733-enable-the-video-decoder`. Cedrus (stateless V4L2) with MPEG-2, H.264 and H.265 8-bit, as for the A523; VP9, AVS2 and 10-bit H.265 not yet | Armbian's A523 Cedrus variant, vendor kernel `cedar_ve` (clocks, top block reset) |
+| Video encode | not started: the vendor kernel only passes the registers to its closed `libvencoder`, so there is no open code that programs this encoder; Cedrus' H.264 encoder (Armbian, H616) is for the older engine | stack series a733-ve-base (nodes only) |
 | Camera (MIPI CSI) | not started | stack series a733-csi-isp-base (nodes only) |
 
 ## DSU frequency scaling: test on the board
