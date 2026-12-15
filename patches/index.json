@@ -2684,6 +2684,12 @@
       "layer": "board",
       "origin": "this repository",
       "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Enable the GPU"
+    },
+    {
+      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-add-the-fan.patch",
+      "layer": "board",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Add the fan"
     }
   ]
 }

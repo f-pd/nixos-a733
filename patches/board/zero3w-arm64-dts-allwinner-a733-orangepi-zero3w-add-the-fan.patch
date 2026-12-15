@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Tue, 15 Dec 2026 11:00:46 +0000
+Subject: [PATCH] arm64: dts: allwinner: a733: orangepi-zero3w: Add the fan
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The board has a two-contact fan connector: FAN+ on VCC-5V through 1 Ohm,
+FAN- switched to ground by Q2, whose gate is FAN_EN_PWM on PD5, channel 5
+of PWM0 (sheet 5 of the schematic). Describe it as a pwm-fan at 40 kHz
+with the five levels of the vendor device tree, on VCC-5V rather than the
+vendor's DC1SW2, and let both CPU thermal zones start it at 55 °C and run
+it flat out from 70 °C, as the vendor tree does.
+---
+ .../allwinner/sun60i-a733-orangepi-zero3w.dts | 89 +++++++++++++++++++
+ 1 file changed, 89 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
+index a5afe5b7b..fd60f4d80 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
+@@ -106,6 +106,21 @@ reg_usbc_vbus: regulator-usbc-vbus {
+ 		vin-supply = <&reg_vcc5v>;
+ 	};
+ 
++	/*
++	 * Two-contact fan connector: FAN+ on VCC-5V through 1 Ohm, FAN-
++	 * switched to ground by Q2, its gate on FAN_EN_PWM (PD5, PWM0
++	 * channel 5). 40 kHz and the five levels of the vendor device tree.
++	 * The vendor tree gives it DC1SW2 as supply; the schematic (sheet 5)
++	 * has VCC-5V.
++	 */
++	fan: fan {
++		compatible = "pwm-fan";
++		pwms = <&pwm0 5 25000 0>;
++		cooling-levels = <0 50 102 170 255>;
++		fan-supply = <&reg_vcc5v>;
++		#cooling-cells = <2>;
++	};
++
+ 	/* VCC-5V: VBUS of the Type-C power port, with no switch */
+ 	reg_vcc5v: regulator-vcc5v {
+ 		compatible = "regulator-fixed";
+@@ -278,6 +293,19 @@ &pio {
+ 	vcc-ph-supply = <&reg_dcdc8>;
+ 	vcc-pj-supply = <&reg_dcdc8>;
+ 	vcc-pk-supply = <&reg_dcdc8>;
++
++	/* FAN_EN_PWM */
++	pwm0_pd5_pin: pwm0-pd5-pin {
++		pins = "PD5";
++		allwinner,pinmux = <7>;
++		function = "pwm0";
++	};
++};
++
++&pwm0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pwm0_pd5_pin>;
++	status = "okay";
+ };
+ 
+ &r_i2c0 {
+@@ -489,3 +517,64 @@ &usb_otg {
+ &usbphy {
+ 	status = "okay";
+ };
++
++/*
++ * The fan cools both CPU clusters, as in the vendor device tree: it
++ * starts at 55 °C and runs flat out from 70 °C, well before the passive
++ * trips at 90 °C slow the cores down.
++ */
++&{/thermal-zones/cpub-thermal} {
++	trips {
++		cpub_fan_low: cpub-fan-low {
++			temperature = <55000>;
++			hysteresis = <5000>;
++			type = "active";
++		};
++
++		cpub_fan_high: cpub-fan-high {
++			temperature = <70000>;
++			hysteresis = <5000>;
++			type = "active";
++		};
++	};
++
++	cooling-maps {
++		map-fan-low {
++			trip = <&cpub_fan_low>;
++			cooling-device = <&fan 1 2>;
++		};
++
++		map-fan-high {
++			trip = <&cpub_fan_high>;
++			cooling-device = <&fan 3 4>;
++		};
++	};
++};
++
++&{/thermal-zones/cpul-thermal} {
++	trips {
++		cpul_fan_low: cpul-fan-low {
++			temperature = <55000>;
++			hysteresis = <5000>;
++			type = "active";
++		};
++
++		cpul_fan_high: cpul-fan-high {
++			temperature = <70000>;
++			hysteresis = <5000>;
++			type = "active";
++		};
++	};
++
++	cooling-maps {
++		map-fan-low {
++			trip = <&cpul_fan_low>;
++			cooling-device = <&fan 1 2>;
++		};
++
++		map-fan-high {
++			trip = <&cpul_fan_high>;
++			cooling-device = <&fan 3 4>;
++		};
++	};
++};
