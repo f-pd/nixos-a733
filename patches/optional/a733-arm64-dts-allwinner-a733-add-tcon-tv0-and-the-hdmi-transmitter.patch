@@ -11,11 +11,11 @@ TV0 in VO1, from the CCU's hdmi-tv on PLL_VIDEO1, apart from the
 DisplayPort side on edp-tv. Both are disabled until a board connects
 them.
 ---
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 89 +++++++++++++++++--
- 1 file changed, 84 insertions(+), 5 deletions(-)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 90 +++++++++++++++++--
+ 1 file changed, 85 insertions(+), 5 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-index 8d896c709..d8b2000ee 100644
+index 8d896c709..b095385fc 100644
 --- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 @@ -1400,6 +1400,12 @@ de_top_disp0_out: port@1 {
@@ -31,7 +31,7 @@ index 8d896c709..d8b2000ee 100644
  					de_top_disp0_out_tcon_tv1: endpoint@5 {
  						reg = <5>;
  						remote-endpoint = <&tcon_tv1_in_de_top>;
-@@ -1465,16 +1471,89 @@ vo1_ccu: clock-controller@5510000 {
+@@ -1465,16 +1471,90 @@ vo1_ccu: clock-controller@5510000 {
  			compatible = "allwinner,sun60i-a733-vo1-ccu";
  			reg = <0x05510000 0x1000>;
  			clocks = <&ccu CLK_AHB_VID_COUT1>, <&ccu CLK_BUS_DPSS_TOP1>,
@@ -72,7 +72,8 @@ index 8d896c709..d8b2000ee 100644
 +				 <&ccu RST_BUS_HDMI_HDCP>;
 +			power-domains = <&pck600 PD_VO1>;
 +			allwinner,sram = <&syscon>;
-+			status = "disabled";
++			#sound-dai-cells = <0>;
+ 			status = "disabled";
 +
 +			ports {
 +				#address-cells = <1>;
@@ -101,7 +102,7 @@ index 8d896c709..d8b2000ee 100644
 +			resets = <&ccu RST_BUS_TCON_TV0>;
 +			reset-names = "lcd";
 +			power-domains = <&pck600 PD_VO1>;
- 			status = "disabled";
++			status = "disabled";
 +
 +			ports {
 +				#address-cells = <1>;

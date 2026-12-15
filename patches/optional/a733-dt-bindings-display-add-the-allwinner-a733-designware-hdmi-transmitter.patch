@@ -9,16 +9,16 @@ and a Synopsys HDMI 2.0 TX PHY, plus a top block that powers the PHY and
 can make the pixel clock, and a reference resistor chosen in the system
 control block. Describe it on top of the common DesignWare binding.
 ---
- .../allwinner,sun60i-a733-dw-hdmi.yaml        | 145 ++++++++++++++++++
- 1 file changed, 145 insertions(+)
+ .../allwinner,sun60i-a733-dw-hdmi.yaml        | 149 ++++++++++++++++++
+ 1 file changed, 149 insertions(+)
  create mode 100644 Documentation/devicetree/bindings/display/allwinner,sun60i-a733-dw-hdmi.yaml
 
 diff --git a/Documentation/devicetree/bindings/display/allwinner,sun60i-a733-dw-hdmi.yaml b/Documentation/devicetree/bindings/display/allwinner,sun60i-a733-dw-hdmi.yaml
 new file mode 100644
-index 000000000..5b204b71b
+index 000000000..1204a3210
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/display/allwinner,sun60i-a733-dw-hdmi.yaml
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,149 @@
 +# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 +%YAML 1.2
 +---
@@ -84,6 +84,9 @@ index 000000000..5b204b71b
 +    $ref: /schemas/types.yaml#/definitions/phandle
 +    description: The system control block with the resistor calibration
 +
++  "#sound-dai-cells":
++    const: 0
++
 +  allwinner,external-resistor:
 +    type: boolean
 +    description:
@@ -142,6 +145,7 @@ index 000000000..5b204b71b
 +        vcc-supply = <&reg_cldo2>;
 +        allwinner,sram = <&syscon>;
 +        allwinner,external-resistor;
++        #sound-dai-cells = <0>;
 +
 +        ports {
 +            #address-cells = <1>;

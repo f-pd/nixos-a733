@@ -196,7 +196,8 @@ The generic images turn on `hardware.a733.welcome.enable`
 (`modules/welcome.nix`, `modules/welcome-info.sh`).
 
 Above the login prompt, on the serial console and, on the vendor image, on
-HDMI (the mainline image has no HDMI output yet, see `TODO.md`):
+HDMI (on the mainline image HDMI is written but not yet run on the board,
+see `TODO.md`):
 
 - the NixOS snowflake in the colours of the pride flag, one per lambda. Each
   time the prompt appears the colours turn around it twice and stop where
