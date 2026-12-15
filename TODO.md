@@ -15,7 +15,7 @@ all of them, on the first release that has them all.
 | HDMI | not started | vendor kernel (GPL): DesignWare HDMI 2.0 with the Synopsys PHY and Allwinner's PHY PLL |
 | DisplayPort on the USB-C data port | not started | stack patches 0228-0358 (Cubie A7S), vendor device tree |
 | Audio (HDMI, I2S0 on the header, I2S1 to Bluetooth) | not started | stack patches 0150-0154, vendor device tree |
-| Fan (PD5, PWM0 channel 5) | not started | vendor device tree |
+| Fan (PD5, PWM0 channel 5) | written, builds: board patch `add-the-fan`, active trips at 55 and 70 °C | vendor device tree |
 | microSD UHS (1.8 V signalling) | not started | stack series a733-a7s-sd-uhs, vendor device tree |
 | Video decode and encode | not started | stack series a733-ve-base (nodes only) |
 | Camera (MIPI CSI) | not started | stack series a733-csi-isp-base (nodes only) |
