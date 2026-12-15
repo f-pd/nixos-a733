@@ -30,7 +30,7 @@ modules below from its own flake and builds its own image.
 [![build](https://img.shields.io/github/actions/workflow/status/f-pd/nixos-a733/build.yml?branch=develop&label=develop%20build)](https://github.com/f-pd/nixos-a733/actions/workflows/build.yml)
 
 <!-- versions:start -->
-nixos-a733 **0.4.10**. These tables are written by `ci/readme-versions.py`
+nixos-a733 **7.3.9-r1**. These tables are written by `ci/readme-versions.py`
 from the files that pin each component, so they always match the branch they
 are on: on `main` the latest release, on
 [`develop`](https://github.com/f-pd/nixos-a733/blob/develop/README.md#builds) what the
@@ -38,7 +38,7 @@ next release will ship.
 
 ### Mainline
 
-Built in CI, not yet run on a board.
+Runs on the Orange Pi Zero 3W. Published under Releases.
 
 | Component | Version | Source |
 |-----------|---------|--------|
@@ -152,7 +152,7 @@ public key:  nixos-a733.cachix.org-1:rMgMVYYwVjmvg4b8FX59uavFlLCqP0YuR6O8NXgqcWY
 |----------|------|------|
 | `ci` | every push and pull request | evaluates the flake, checks formatting, runs the DRAM library against the reference scripts; builds no derivation |
 | `build` | push to `main` or `develop` touching the build, or by hand | builds the vendor image (kept as an artifact), the mainline firmware (layout checked; the SPL without the DRAM PHY firmware kept as an artifact) and the mainline kernel and image, runs `dtbs_check` on the board's device tree and boots NixOS on the kernel in QEMU, on native ARM runners, pushing to Cachix except what holds firmware without a redistribution grant. On `develop` it ends with one release candidate issue that mentions the owner (one email per build: patches, `dtbs_check`, checks, verdict; none for a build cancelled by a newer push) and, when every job passed, releases the commit it built to `main` with no human step (`ci/promote.sh`) |
-| `release` | push to `main`, started by `build` after an automatic release, or by hand on `develop` | on `main`, publishes the version in `VERSION` as a GitHub Release, tag `v<VERSION>`, with the vendor SD image and its checksum, and skips versions already released; on `develop`, publishes a pre-release `v<next minor>-dev.<run>` to try on the board, never marked as latest |
+| `release` | push to `main`, started by `build` after an automatic release, or by hand on `develop` | on `main`, publishes the version in `VERSION` (`<kernel>-r<n>`, written by `ci/promote.sh`: the mainline kernel and the number of the release on it, back to `r1` with every new kernel) as a GitHub Release, tag `v<VERSION>`, with the mainline and vendor SD images and their checksums, and skips versions already released; on `develop`, publishes a pre-release `v<kernel>-dev.<run>` to try on the board, never marked as latest |
 | `readme` | push to `main` or `develop` | rewrites the version tables and the download commands of this README from the files that pin them (`ci/readme-versions.py`) and commits the result when it changed; `kernel-bump` and `ci/promote.sh` do the same in their own commits |
 | `kernel-bump` | nightly and by hand | pins the newest kernel.org release on which the base patches apply (latest stable first, then the newest release of the series pinned now) on `develop`, opens an issue for releases they do not apply on, and starts `build` unless a build already covers the pin |
 
@@ -171,14 +171,19 @@ Ready SD images are on the
 
 <!-- download:start -->
 ```
-sha256sum -c nixos-a733-vendor-v0.4.10.img.zst.sha256
-zstd -dc nixos-a733-vendor-v0.4.10.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+# mainline
+sha256sum -c nixos-a733-v7.3.9-r1.img.zst.sha256
+zstd -dc nixos-a733-v7.3.9-r1.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+# or vendor
+sha256sum -c nixos-a733-vendor-v7.3.9-r1.img.zst.sha256
+zstd -dc nixos-a733-vendor-v7.3.9-r1.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 <!-- download:end -->
 
-Pre-releases (`v<x.y.z>-dev.<n>`) are images from `develop`, published to be
-tried on the board before a release. Builds of `develop` also keep the image
-as a workflow artifact for 30 days.
+Tags are `v<kernel>-r<n>`: the mainline kernel and the number of the release
+on it. Pre-releases (`v<kernel>-dev.<n>`) are images from `develop`, published
+to be tried on the board before a release. Builds of `develop` also keep the
+vendor image as a workflow artifact for 30 days.
 
 ## Serial console
 
@@ -290,8 +295,8 @@ while the kernel runs, and the console is also on HDMI (`tty1`).
 
 Git flow: `main` holds releases, `develop` is the integration branch, work
 happens on `feature/*`, fixes on `bugfix/*` and `hotfix/*`. A release goes
-through `release/x.y.z`, where `VERSION` is set, is merged into `main` and back
-into `develop`; the merge into `main` publishes it.
+through `release/<version>`, where `ci/promote.sh` sets `VERSION`, is merged
+into `main` and back into `develop`; the merge into `main` publishes it.
 
 ## License
 
