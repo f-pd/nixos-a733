@@ -2750,6 +2750,12 @@
       "layer": "board",
       "origin": "this repository",
       "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Add DisplayPort in place of HDMI"
+    },
+    {
+      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-add-the-sound-cards.patch",
+      "layer": "board",
+      "origin": "this repository, after the vendor device tree: https://github.com/orangepi-xunlong/linux-orangepi/blob/orange-pi-6.6-sun60iw2/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts",
+      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Add the sound cards"
     }
   ]
 }

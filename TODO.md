@@ -18,11 +18,17 @@ scrambling. The display engine drives one display: HDMI or, with
 `hardware.a733.display = "usb-c"`, DisplayPort on the data port. Both at
 once need mixer 1 of the display engine, not described yet.
 
+For audio: `aplay -l` lists `HDMI` and `Bluetooth`; `speaker-test -D
+hw:HDMI -c 2` on a screen with speakers. Bluetooth voice over the PCM pins
+also needs the module to send SCO to its PCM pins rather than over HCI,
+a setting of its firmware not looked into yet; until then headsets carry
+SCO over HCI as usual.
+
 | Feature | Mainline | Source |
 |---|---|---|
 | HDMI | written, builds: optional patches `a733-*hdmi*` (glue `sun60i_dw_hdmi`, TCON TV0, clocks), board patch `enable-hdmi`; the default display | vendor kernel (GPL): DesignWare HDMI 2.0 with the Synopsys PHY, pixel clock from the CCU |
 | DisplayPort on the USB-C data port | written, builds: board patches `wire-displayport-...` and `add-displayport-in-place-of-hdmi`, `hardware.a733.display = "usb-c"`; pin assignments C, D, E; SBU bias for one plug orientation only | stack patches 0228-0358 (Cubie A7S), vendor device tree |
-| Audio (HDMI, I2S0 on the header, I2S1 to Bluetooth) | not started | stack patches 0150-0154, vendor device tree |
+| Audio (HDMI, I2S0 on the header, I2S1 to Bluetooth) | written, builds: board patch `add-the-sound-cards`. Cards `HDMI` (I2S3; `DisplayPort` instead with `hardware.a733.display = "usb-c"`), `Bluetooth` (I2S1 to the module's PCM pins); I2S0 gets its header pins only, for an overlay with the attached codec. HDMI audio is stereo: more channels need I2S3's other three data lines mapped | stack patches 0150-0154 and DisplayPort audio (Cubie A7S), vendor device tree |
 | Fan (PD5, PWM0 channel 5) | written, builds: board patch `add-the-fan`, active trips at 55 and 70 °C | vendor device tree |
 | microSD UHS (1.8 V signalling) | written, builds: board patch `enable-uhs-on-the-microsd-card`, SDR50 and SDR104 at up to 150 MHz | stack series a733-a7s-sd-uhs, vendor device tree |
 | Video decode and encode | not started | stack series a733-ve-base (nodes only) |
