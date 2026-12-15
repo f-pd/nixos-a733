@@ -16,7 +16,12 @@
 }:
 let
   patches = import ../patches { inherit lib; };
-  dtbs = [ "allwinner/sun60i-a733-orangepi-zero3w.dtb" ];
+  # The second tree has DisplayPort on the USB-C data port in place of HDMI
+  # (hardware.a733.display).
+  dtbs = [
+    "allwinner/sun60i-a733-orangepi-zero3w.dtb"
+    "allwinner/sun60i-a733-orangepi-zero3w-usb-c-dp.dtb"
+  ];
 in
 stdenv.mkDerivation {
   pname = "a733-dtbs";

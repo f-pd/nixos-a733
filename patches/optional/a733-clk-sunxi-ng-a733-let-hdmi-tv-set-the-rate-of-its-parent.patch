@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Tue, 15 Dec 2026 11:10:55 +0000
+Subject: [PATCH] clk: sunxi-ng: a733: Let hdmi-tv set the rate of its parent
+
+The HDMI side of TCON TV0 takes its pixel clock from hdmi-tv, which
+divides one of the video PLLs. A divider of whatever rate the PLL has
+cannot make the HDMI pixel clocks; let the rate request reach the PLL,
+as edp-tv does for DisplayPort.
+---
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+index 70f9f828b..1e990593c 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+@@ -1565,7 +1565,7 @@ static SUNXI_CCU_DUALDIV_MUX_GATE(hdmi_tv_clk, "hdmi-tv", hdmi_tv_parents, 0x168
+ 				  8, 5,		/* N */
+ 				  24, 3,	/* mux */
+ 				  BIT(31),	/* gate */
+-				  0);
++				  CLK_SET_RATE_PARENT);
+ static SUNXI_CCU_GATE_HWS(bus_hdmi_tv_clk, "bus-hdmi-tv", ahb_hws, 0x168c, BIT(0), 0);
+ 
+ static const struct clk_parent_data hdmi_sfr_parents[] = {
