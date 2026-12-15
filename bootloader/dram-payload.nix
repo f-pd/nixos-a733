@@ -3,7 +3,7 @@
 # offsets in docs/dram-init-spec.md.
 #
 # The firmware has no redistribution grant. The output is marked "nopublish"
-# and must not reach a binary cache or a release; the CI push filter keys on
+# and must not reach a binary cache; the CI push filter keys on
 # that word. With zero = true the output has the same size and holds zeros
 # only: for builds that are published, such as the SPL handed to analysis.
 {

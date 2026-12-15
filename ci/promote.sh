@@ -4,8 +4,9 @@
 # The commit that was built is released, not develop's head, which may have
 # moved on during the build.
 #
-# Version: VERSION on develop when someone raised it above main's, otherwise
-# main's version with the patch number raised.
+# Version: <kernel>-r<n>, the mainline kernel pinned in kernel/version.json
+# and the number of the release on that kernel, from 1. A new kernel starts
+# again from r1; nothing else in the version is written by hand.
 #
 # Prints the version released, or nothing when there is nothing to release.
 # Usage: promote.sh <sha>
@@ -19,6 +20,7 @@ git fetch -q origin main develop
 
 main_version=$(git show origin/main:VERSION | tr -d '[:space:]')
 dev_version=$(git show "$sha:VERSION" | tr -d '[:space:]')
+kernel=$(git show "$sha:kernel/version.json" | jq -r .version)
 
 # Nothing but VERSION differs: nothing to release.
 if git diff --quiet origin/main "$sha" -- . ':(exclude)VERSION'; then
@@ -26,13 +28,18 @@ if git diff --quiet origin/main "$sha" -- . ':(exclude)VERSION'; then
   exit 0
 fi
 
-if [ "$dev_version" != "$main_version" ] &&
-  [ "$(printf '%s\n%s\n' "$dev_version" "$main_version" | sort -V | tail -n1)" = "$dev_version" ]; then
-  version=$dev_version
-else
-  IFS=. read -r major minor patch <<< "$main_version"
-  version="$major.$minor.$((patch + 1))"
-fi
+# The last release on this kernel: main's version, or a tag of one that
+# never reached main's VERSION.
+last=0
+for v in "$main_version" $(git ls-remote --tags --refs origin | sed -n 's|.*refs/tags/v||p'); do
+  case "$v" in
+    "$kernel"-r*)
+      n=${v#"$kernel"-r}
+      [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt "$last" ] && last=$n
+      ;;
+  esac
+done
+version="$kernel-r$((last + 1))"
 
 branch="release/$version"
 git checkout -q -B "$branch" "$sha"
