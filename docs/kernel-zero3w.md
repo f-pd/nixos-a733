@@ -68,14 +68,14 @@ model of its Cubie A7S tree.
 | GPU | PowerVR BXM-4-64 on DCDC4 (`vdd-gpu`, fixed at 960 mV, always on) at the SoC's one point, 1008 MHz from the GPU PLL, as on the Cubie A7S; firmware `rogue_36.56.104.183_v1.fw` from Imagination's linux-firmware (`gpu/`), Mesa's PowerVR Vulkan driver. Not yet run on the board |
 | NPU | Vivante, `okay` in the SoC's tree, etnaviv and Mesa's Teflon delegate; no firmware. Not yet run on the board |
 | Fan | `pwm-fan` on PWM0 channel 5 (PD5, mux 7), 40 kHz, the vendor's five levels, supply VCC-5V as on sheet 5; both CPU thermal zones start it at 55 °C and run it flat out from 70 °C. Not yet run on the board |
-| DisplayPort | on the Type-C data port: mixer 0, TCON TV1, the DisplayPort transmitter, combo PHY 0 with the DisplayPort lanes inverted (the vendor's `lane_invert`), AUX on SBU; alternate mode with pin assignments C, D and E through the FUSB302, which hands the hot plug state to DRM. SBU1-DC and SBU2-DC (PL10, PL11) are set for a plug the right way up. Not yet run on the board |
+| HDMI | the default display: mixer 0, TCON TV0 (number 4 in the display engine's mux), the DesignWare HDMI 2.0 controller with its Synopsys PHY. The glue (`sun60i_dw_hdmi`, ours, after the vendor kernel's `sunxi_hdmi`, `phy_snps`, `phy_top`) writes the vendor's PHY tables, powers the PHY from its top block, takes the pixel clock from the CCU's `hdmi-tv` on PLL_VIDEO1 through VO1 (the vendor's "ccmu" source; the vendor board uses the PHY's own PLL) and selects the board's reference resistor. Supplies DCDC2 (left at the boot chain's voltage) and CLDO2. Not yet run on the board |
+| DisplayPort | in place of HDMI, `hardware.a733.display = "usb-c"` (tree `sun60i-a733-orangepi-zero3w-usb-c-dp.dtb`, the base tree with an overlay) on the Type-C data port: mixer 0, TCON TV1, the DisplayPort transmitter, combo PHY 0 with the DisplayPort lanes inverted (the vendor's `lane_invert`), AUX on SBU; alternate mode with pin assignments C, D and E through the FUSB302, which hands the hot plug state to DRM. SBU1-DC and SBU2-DC (PL10, PL11) are set for a plug the right way up. Not yet run on the board |
 | DSU frequency scaling | the SoC's DSU table on DCDC5, shared with the A55 as in the vendor device tree; the DSU's PLL changes rate in place with linear frequency modulation, as in the vendor kernel, and the AXI divider is left as the boot firmware set it. Not yet run on the board. Before (2026-12-12): a relock parked on `pll-periph0-600m` stopped the SoC; at 910 MHz, reached through a park on the oscillator, two cores locked up |
 
 Left out, and why:
 
 | Not described | Reason |
 |---|---|
-| HDMI | the stack drives DisplayPort, not HDMI |
 | Audio, video engine | optional layer |
 | 32 kHz crystal | marked optional in the schematic; whether Y2 is fitted has to be seen on the board |
 | Header functions, cameras, LCD, touch | nothing to attach yet |
@@ -103,5 +103,5 @@ training firmware, so it is neither cached nor uploaded.
 3. A second device tree patch in the optional layer: DisplayPort on the data port. GPU and NPU: run on the board (`TODO.md`).
 4. DSU frequency scaling: run the in-place rate change on the board under a stress load.
 5. Wi-Fi and Bluetooth: done in a second board patch (SMHC1 with WL_REG_ON as a fixed regulator for vmmc, UART1, Bluetooth GPIOs) and `aic8800/` with `modules/wireless.nix`; on the board Wi-Fi works (wlan0 associates, DHCP, Internet), and Bluetooth works with BT_RST_N held low and `a733-bt-setup` sending the core its setup before it attaches the HCI.
-6. HDMI: no driver in the stack.
+6. HDMI: written (glue `sun60i_dw_hdmi`), not yet run on the board.
 7. The `lts` track (D1): nothing done.

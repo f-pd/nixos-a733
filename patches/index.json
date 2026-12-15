@@ -2638,6 +2638,42 @@
       "stack": "sun4i-i2s-clk-rate"
     },
     {
+      "file": "a733-clk-sunxi-ng-a733-let-hdmi-tv-set-the-rate-of-its-parent.patch",
+      "layer": "optional",
+      "origin": "this repository, after the vendor kernel: https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-6.6-sun60iw2/bsp/drivers/drm/sunxi_device",
+      "description": "clk: sunxi-ng: a733: Let hdmi-tv set the rate of its parent"
+    },
+    {
+      "file": "a733-soc-sunxi-sram-let-the-a733-hdmi-reach-its-resistor-trim.patch",
+      "layer": "optional",
+      "origin": "this repository, after the vendor kernel: https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-6.6-sun60iw2/bsp/drivers/drm/sunxi_device",
+      "description": "soc: sunxi: sram: Let the A733 HDMI reach its resistor trim"
+    },
+    {
+      "file": "a733-clk-sunxi-ng-a733-vo1-take-the-hdmi-pixel-clock-of-tcon-tv0-from-the-ccu.patch",
+      "layer": "optional",
+      "origin": "this repository, after the vendor kernel: https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-6.6-sun60iw2/bsp/drivers/drm/sunxi_device",
+      "description": "clk: sunxi-ng: a733-vo1: Take the HDMI pixel clock of TCON TV0 from the CCU"
+    },
+    {
+      "file": "a733-dt-bindings-display-add-the-allwinner-a733-designware-hdmi-transmitter.patch",
+      "layer": "optional",
+      "origin": "this repository, after the vendor kernel: https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-6.6-sun60iw2/bsp/drivers/drm/sunxi_device",
+      "description": "dt-bindings: display: Add the Allwinner A733 DesignWare HDMI transmitter"
+    },
+    {
+      "file": "a733-drm-sun4i-add-the-a733-designware-hdmi-glue.patch",
+      "layer": "optional",
+      "origin": "this repository, after the vendor kernel: https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-6.6-sun60iw2/bsp/drivers/drm/sunxi_device",
+      "description": "drm/sun4i: Add the A733 DesignWare HDMI glue"
+    },
+    {
+      "file": "a733-arm64-dts-allwinner-a733-add-tcon-tv0-and-the-hdmi-transmitter.patch",
+      "layer": "optional",
+      "origin": "this repository, after the vendor kernel: https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-6.6-sun60iw2/bsp/drivers/drm/sunxi_device",
+      "description": "arm64: dts: allwinner: a733: Add TCON TV0 and the HDMI transmitter"
+    },
+    {
       "file": "zero3w-dt-bindings-arm-sunxi-add-the-xunlong-orange-pi-zero-3w.patch",
       "layer": "board",
       "origin": "this repository",
@@ -2698,10 +2734,22 @@
       "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Enable UHS on the microSD card"
     },
     {
-      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-enable-displayport-on-the-usb-c-data-port.patch",
+      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-wire-displayport-on-the-usb-c-data-port.patch",
       "layer": "board",
       "origin": "this repository",
-      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Enable DisplayPort on the USB-C data port"
+      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Wire DisplayPort on the USB-C data port"
+    },
+    {
+      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-enable-hdmi.patch",
+      "layer": "board",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Enable HDMI"
+    },
+    {
+      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-add-displayport-in-place-of-hdmi.patch",
+      "layer": "board",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Add DisplayPort in place of HDMI"
     }
   ]
 }

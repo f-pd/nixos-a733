@@ -17,13 +17,36 @@ in
       description = "Kernel to boot: latest stable with the A733 patches.";
     };
 
+    display = lib.mkOption {
+      type = lib.types.enum [
+        "hdmi"
+        "usb-c"
+      ];
+      default = "hdmi";
+      description = ''
+        Where the mainline kernel shows the display: on the mini HDMI port,
+        or as DisplayPort on the USB-C data port (alternate mode). The
+        display engine drives one of them for now. Picks the default of
+        hardware.a733.deviceTree.
+      '';
+    };
+
     deviceTree = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
-      default = "allwinner/sun60i-a733-orangepi-zero3w.dtb";
+      default =
+        if cfg.display == "usb-c" then
+          "allwinner/sun60i-a733-orangepi-zero3w-usb-c-dp.dtb"
+        else
+          "allwinner/sun60i-a733-orangepi-zero3w.dtb";
+      defaultText = lib.literalExpression ''
+        if config.hardware.a733.display == "usb-c"
+        then "allwinner/sun60i-a733-orangepi-zero3w-usb-c-dp.dtb"
+        else "allwinner/sun60i-a733-orangepi-zero3w.dtb"'';
       description = ''
         Device tree blob to boot with, relative to the dtbs directory
         (hardware.a733.dtbs). The default is the Orange Pi Zero 3W tree of
-        the board patches.
+        the board patches, with HDMI or with DisplayPort on the USB-C data
+        port (hardware.a733.display).
       '';
     };
 
