@@ -13,7 +13,7 @@ all of them, on the first release that has them all.
 | Feature | Mainline | Source |
 |---|---|---|
 | HDMI | not started | vendor kernel (GPL): DesignWare HDMI 2.0 with the Synopsys PHY and Allwinner's PHY PLL |
-| DisplayPort on the USB-C data port | not started | stack patches 0228-0358 (Cubie A7S), vendor device tree |
+| DisplayPort on the USB-C data port | written, builds: board patch `enable-displayport-on-the-usb-c-data-port`, pin assignments C, D, E; SBU bias for one plug orientation only | stack patches 0228-0358 (Cubie A7S), vendor device tree |
 | Audio (HDMI, I2S0 on the header, I2S1 to Bluetooth) | not started | stack patches 0150-0154, vendor device tree |
 | Fan (PD5, PWM0 channel 5) | written, builds: board patch `add-the-fan`, active trips at 55 and 70 °C | vendor device tree |
 | microSD UHS (1.8 V signalling) | written, builds: board patch `enable-uhs-on-the-microsd-card`, SDR50 and SDR104 at up to 150 MHz | stack series a733-a7s-sd-uhs, vendor device tree |
@@ -95,15 +95,15 @@ board and is the reference to reuse: the dual-role connector node with the
 alt mode 0xff01, and `lane_invert` on combophy0. The DP encoder and the
 combo PHY are already in the stack (patches 0228 to 0357).
 
-- DisplayPort out: bring the DP patches (optional 0228 and 0233 for four
-  lanes, 0357 for two lanes beside USB 3) to the Zero 3W. They were tried
-  only on the Cubie A7S, and the two-lane mode never. The vendor caps the
-  pixel clock to about 1080p60 while USB 3 is on; that limit is in
-  software.
-- Hot plug detect from the FUSB302: the missing piece. With alt mode the
-  HPD arrives as a PD message, not on a pin; patch 0237 bridges it to the
-  DP encoder for the RT1711H only, and has to be made generic so it works
-  with the FUSB302.
+- DisplayPort out: in the device tree (board patch
+  `enable-displayport-on-the-usb-c-data-port`), untested. The vendor caps
+  the pixel clock to about 1080p60 while USB 3 is on; that limit is in
+  software. Hot plug detect needs nothing more: the mainline FUSB302
+  driver registers the HPD bridge itself.
+- SBU bias: SBU1-DC (PL10) and SBU2-DC (PL11) are fixed for a plug the
+  right way up; with the plug flipped the bias, and maybe the AUX
+  polarity, are reversed. If the flipped plug fails, drive them from the
+  orientation.
 - The Type-C port as dual role (DRP) with data role swap, as in the vendor
   device tree (sink 5 V 2 A, source 1.2 A), instead of the fixed source and
   host at 5 V 900 mA of today.

@@ -2696,6 +2696,12 @@
       "layer": "board",
       "origin": "this repository",
       "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Enable UHS on the microSD card"
+    },
+    {
+      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-enable-displayport-on-the-usb-c-data-port.patch",
+      "layer": "board",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Enable DisplayPort on the USB-C data port"
     }
   ]
 }
