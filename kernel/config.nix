@@ -57,6 +57,10 @@ with lib.kernel;
   VIDEO_SUNXI = yes;
   VIDEO_SUNXI_CEDRUS = module;
 
+  # Camera: the IMX219 module of the camera connector. The CSIC driver
+  # comes with its optional patch and is on by default once it applies.
+  VIDEO_IMX219 = module;
+
   # Built in: U-Boot hands over WDT_CPUS running with 16 s on it, and the
   # driver has to take it over before the root is mounted.
   SUNXI_WATCHDOG = yes;
