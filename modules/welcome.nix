@@ -201,10 +201,6 @@ in
       file
     ];
 
-    # Only for graphical programs on the board: on the serial console and
-    # over SSH the font is the one of the terminal at the other end.
-    fonts.packages = [ pkgs.nerd-fonts.jetbrains-mono ];
-
     programs.starship.enable = true;
 
     # The aliases of the CachyOS shell configuration, minus the pacman ones,
