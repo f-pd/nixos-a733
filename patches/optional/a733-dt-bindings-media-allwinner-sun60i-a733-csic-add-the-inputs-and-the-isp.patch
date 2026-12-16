@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Wed, 16 Dec 2026 10:37:26 +0000
+Subject: [PATCH] dt-bindings: media: allwinner,sun60i-a733-csic: Add the
+ inputs and the ISP
+
+Describe the three MIPI CSI-2 D-PHY inputs as graph ports, and point
+the CSIC to the ISP: data from the parsers reaches the DMA channels
+through the ISP bridge, which runs on the clocks of the ISP.
+---
+ .../media/allwinner,sun60i-a733-csic.yaml     | 43 +++++++++++++++++++
+ 1 file changed, 43 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/media/allwinner,sun60i-a733-csic.yaml b/Documentation/devicetree/bindings/media/allwinner,sun60i-a733-csic.yaml
+index 3d142d097..b67d4fa8a 100644
+--- a/Documentation/devicetree/bindings/media/allwinner,sun60i-a733-csic.yaml
++++ b/Documentation/devicetree/bindings/media/allwinner,sun60i-a733-csic.yaml
+@@ -67,6 +67,34 @@ properties:
+   iommus:
+     maxItems: 1
+ 
++  allwinner,isp:
++    $ref: /schemas/types.yaml#/definitions/phandle
++    description:
++      The ISP. Data from the parsers reaches the DMA channels through the
++      ISP bridge, which runs on the clocks of the ISP.
++
++  ports:
++    $ref: /schemas/graph.yaml#/properties/ports
++
++    patternProperties:
++      "^port@[0-2]$":
++        $ref: /schemas/graph.yaml#/$defs/port-base
++        unevaluatedProperties: false
++        description: MIPI CSI-2 D-PHY input 0, 1 or 2
++
++        properties:
++          endpoint:
++            $ref: video-interfaces.yaml#
++            unevaluatedProperties: false
++
++            properties:
++              data-lanes:
++                minItems: 1
++                maxItems: 4
++
++            required:
++              - data-lanes
++
+ required:
+   - compatible
+   - reg
+@@ -115,6 +143,21 @@ examples:
+             resets = <&ccu RST_BUS_CSI>;
+             power-domains = <&pck600 PD_VI>;
+             iommus = <&iommu0 1>;
++            allwinner,isp = <&isp>;
++
++            ports {
++                #address-cells = <1>;
++                #size-cells = <0>;
++
++                port@0 {
++                    reg = <0>;
++
++                    csic_mipi0_in: endpoint {
++                        remote-endpoint = <&sensor_out>;
++                        data-lanes = <1 2>;
++                    };
++                };
++            };
+         };
+     };
+ 

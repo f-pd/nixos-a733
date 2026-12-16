@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Wed, 16 Dec 2026 10:37:28 +0000
+Subject: [PATCH] arm64: dts: allwinner: a733: orangepi-zero3w: Add the IMX219
+ camera
+
+The camera connector, as in the vendor tree: an IMX219 module on MIPI
+port 0 with two data lanes, I2C11 on PE7 and PE8, the 24 MHz clock
+from CSI master clock 1 on PE5 and XCLR on PE6.
+---
+ .../allwinner/sun60i-a733-orangepi-zero3w.dts | 49 +++++++++++++++++++
+ 1 file changed, 49 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
+index 96b2a4559..79ed5854a 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
+@@ -278,6 +278,25 @@ &cpu7 {
+ 	operating-points-v2 = <&cluster1_opp>;
+ };
+ 
++/*
++ * Camera connector, as in the vendor tree: an IMX219 module on MIPI port 0
++ * with two data lanes, its I2C on I2C11 (PE7, PE8), the 24 MHz clock from
++ * CSI master clock 1 on PE5 and XCLR on PE6. The module makes its own rails
++ * from VCC-3V3 (DCDC1); the board has no switch for them.
++ */
++&csic {
++	pinctrl-names = "default";
++	pinctrl-0 = <&mipi0_pk_pins>;
++	status = "okay";
++};
++
++&csic_mipi0 {
++	csic_mipi0_in: endpoint {
++		remote-endpoint = <&imx219_out>;
++		data-lanes = <1 2>;
++	};
++};
++
+ /*
+  * The DSU shares VDD-CPUL with the Cortex-A55, as in the vendor device
+  * tree. Its PLL changes rate in place, and the AXI divider is left as the
+@@ -360,6 +379,36 @@ hdmi_out_con: endpoint {
+ 	};
+ };
+ 
++&i2c11 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c11_pe_pins>;
++	clock-frequency = <400000>;
++	status = "okay";
++
++	camera@10 {
++		compatible = "sony,imx219";
++		reg = <0x10>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&csi_mclk1_pe_pin>;
++		clocks = <&ccu CLK_CSI_MASTER1>;
++		assigned-clocks = <&ccu CLK_CSI_MASTER1>;
++		assigned-clock-rates = <24000000>;
++		VANA-supply = <&reg_dcdc1>;
++		VDIG-supply = <&reg_dcdc1>;
++		VDDL-supply = <&reg_dcdc1>;
++		reset-gpios = <&pio 4 6 GPIO_ACTIVE_LOW>; /* PE6 */
++
++		port {
++			imx219_out: endpoint {
++				remote-endpoint = <&csic_mipi0_in>;
++				data-lanes = <1 2>;
++				clock-noncontinuous;
++				link-frequencies = /bits/ 64 <456000000>;
++			};
++		};
++	};
++};
++
+ /*
+  * I2S0 on the 40-pin header: MCLK on pin 7, BCLK 12, LRCK 35, DOUT0 40 and
+  * DIN0 38. Nothing on the board uses it; an overlay for the codec wired to
