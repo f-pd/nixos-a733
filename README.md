@@ -249,9 +249,9 @@ The first login:
   `fastfetch`. Other tools use the 16 colours of your terminal, so on the
   serial console and over SSH they follow your terminal's theme.
 - Installed: `a733-info`, `fastfetch`, `btop`, `starship`, `eza`, `bat`,
-  `git`, `curl`, `wget`, `tmux`, `ripgrep`, `fd`, `tree`, `file`, the
-  JetBrains Mono Nerd Font, with the shell aliases of CachyOS (`ls`, `ll`,
-  `cat`, `..` and so on).
+  `git`, `curl`, `wget`, `tmux`, `ripgrep`, `fd`, `tree`, `file`, with the
+  shell aliases of CachyOS (`ls`, `ll`, `cat`, `..` and so on). No font is
+  installed: the icons need a Nerd Font in the terminal you connect from.
 
 A host's own configuration can add lines to the versions with
 `hardware.a733.components` and to the drivers with `hardware.a733.drivers`.
