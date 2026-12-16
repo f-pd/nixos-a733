@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Wed, 16 Dec 2026 10:37:27 +0000
+Subject: [PATCH] arm64: dts: allwinner: a733: Add the camera inputs
+
+Add I2C11, the pins of CSI master clock 1 and of MIPI port 0, the
+three input ports of the CSIC and its link to the ISP. The CSIC and
+ISP module clocks run at 300 MHz from PLL_PERIPH0.
+---
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 59 +++++++++++++++++++
+ 1 file changed, 59 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index e4159e80b..ccd44bfd7 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -489,6 +489,14 @@ pio: pinctrl@2000000 {
+ 			#interrupt-cells = <3>;
+ 
+ 			/omit-if-no-ref/
++			/omit-if-no-ref/
++			csi_mclk1_pe_pin: csi-mclk1-pe-pin {
++				pins = "PE5";
++				allwinner,pinmux = <2>;
++				function = "csi";
++				drive-strength = <20>;
++			};
++
+ 			i2c0_pg_pins: i2c0-pg-pins {
+ 				pins = "PG8", "PG9";
+ 				allwinner,pinmux = <6>;
+@@ -509,6 +517,13 @@ i2c7_pj_pins: i2c7-pj-pins {
+ 				function = "i2c7";
+ 			};
+ 
++			/omit-if-no-ref/
++			i2c11_pe_pins: i2c11-pe-pins {
++				pins = "PE7", "PE8";
++				allwinner,pinmux = <8>;
++				function = "i2c11";
++			};
++
+ 			/omit-if-no-ref/
+ 			i2s0_pb_pins: i2s0-pb-pins {
+ 				pins = "PB4", "PB5", "PB6", "PB7", "PB8";
+@@ -516,6 +531,15 @@ i2s0_pb_pins: i2s0-pb-pins {
+ 				function = "i2s0";
+ 			};
+ 
++			/omit-if-no-ref/
++			mipi0_pk_pins: mipi0-pk-pins {
++				pins = "PK0", "PK1", "PK2", "PK3", "PK4",
++				       "PK5", "PK6", "PK7", "PK8", "PK9";
++				allwinner,pinmux = <2>;
++				function = "mipi0";
++				drive-strength = <10>;
++			};
++
+ 			mmc0_clk_pin: mmc0-clk-pins {
+ 				pins = "PF2";
+ 				allwinner,pinmux = <2>;
+@@ -888,6 +912,19 @@ i2c7: i2c@2517000 {
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
+ 		};
++		i2c11: i2c@251b000 {
++			compatible = "allwinner,sun60i-a733-i2c",
++				     "allwinner,sun8i-v536-i2c",
++				     "allwinner,sun6i-a31-i2c";
++			reg = <0x0251b000 0x400>;
++			interrupts = <GIC_SPI 22 IRQ_TYPE_LEVEL_HIGH 0>;
++			clocks = <&ccu CLK_BUS_I2C11>;
++			resets = <&ccu RST_BUS_I2C11>;
++			status = "disabled";
++			#address-cells = <1>;
++			#size-cells = <0>;
++		};
++
+ 
+ 		gpadc: adc@2521000 {
+ 			compatible = "allwinner,sun60i-a733-gpadc",
+@@ -1651,7 +1688,29 @@ csic: csic@5800000 {
+ 			resets = <&ccu RST_BUS_CSI>;
+ 			power-domains = <&pck600 PD_VI>;
+ 			iommus = <&iommu0 1>;
++			assigned-clocks = <&ccu CLK_CSI>, <&ccu CLK_ISP>;
++			assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>,
++						 <&ccu CLK_PLL_PERIPH0_600M>;
++			assigned-clock-rates = <300000000>, <300000000>;
++			allwinner,isp = <&isp>;
+ 			status = "disabled";
++
++			ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				csic_mipi0: port@0 {
++					reg = <0>;
++				};
++
++				csic_mipi1: port@1 {
++					reg = <1>;
++				};
++
++				csic_mipi2: port@2 {
++					reg = <2>;
++				};
++			};
+ 		};
+ 
+ 		isp: isp@5900000 {

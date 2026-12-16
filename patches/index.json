@@ -2686,6 +2686,24 @@
       "description": "arm64: dts: allwinner: a733: Enable the video decoder"
     },
     {
+      "file": "a733-dt-bindings-media-allwinner-sun60i-a733-csic-add-the-inputs-and-the-isp.patch",
+      "layer": "optional",
+      "origin": "this repository",
+      "description": "dt-bindings: media: allwinner,sun60i-a733-csic: Add the inputs and the ISP"
+    },
+    {
+      "file": "a733-media-sunxi-add-a-raw-capture-driver-for-the-a733-csic.patch",
+      "layer": "optional",
+      "origin": "this repository, register programming ported from the vendor vin driver (GPL-2.0): https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-6.6-sun60iw2/bsp/drivers/vin",
+      "description": "media: sunxi: Add a raw capture driver for the A733 CSIC"
+    },
+    {
+      "file": "a733-arm64-dts-allwinner-a733-add-the-camera-inputs.patch",
+      "layer": "optional",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: Add the camera inputs"
+    },
+    {
       "file": "zero3w-dt-bindings-arm-sunxi-add-the-xunlong-orange-pi-zero-3w.patch",
       "layer": "board",
       "origin": "this repository",
@@ -2768,6 +2786,12 @@
       "layer": "board",
       "origin": "this repository, after the vendor device tree: https://github.com/orangepi-xunlong/linux-orangepi/blob/orange-pi-6.6-sun60iw2/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts",
       "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Add the sound cards"
+    },
+    {
+      "file": "zero3w-arm64-dts-allwinner-a733-orangepi-zero3w-add-the-imx219-camera.patch",
+      "layer": "board",
+      "origin": "this repository, after the vendor device tree: https://github.com/orangepi-xunlong/linux-orangepi/blob/orange-pi-6.6-sun60iw2/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts",
+      "description": "arm64: dts: allwinner: a733: orangepi-zero3w: Add the IMX219 camera"
     }
   ]
 }

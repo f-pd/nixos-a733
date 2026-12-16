@@ -1,0 +1,1415 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Wed, 16 Dec 2026 10:37:27 +0000
+Subject: [PATCH] media: sunxi: Add a raw capture driver for the A733 CSIC
+
+The A733 camera interface receives MIPI CSI-2 data through a combo
+D-PHY, splits it in a parser and writes it to memory with one of its
+DMA engines. Add a driver for the first MIPI port, parser 0 and DMA 0
+that captures Bayer frames (8, 10 and 12 bits) as the sensor sends
+them; the ISP is not used, raw data passes its bridge untouched.
+
+The register programming and the start order follow the Allwinner vin
+driver of the A733 BSP (GPL-2.0): combo_csi_reg.c, parser_reg.c,
+dma140_reg.c, top_reg.c and vin.c. The video node is media-controller
+centric: the sensor format is set on its subdevice and checked against
+the video node format when streaming starts.
+---
+ drivers/media/platform/sunxi/Kconfig          |    1 +
+ drivers/media/platform/sunxi/Makefile         |    1 +
+ .../media/platform/sunxi/sun60i-csic/Kconfig  |   18 +
+ .../media/platform/sunxi/sun60i-csic/Makefile |    1 +
+ .../platform/sunxi/sun60i-csic/sun60i_csic.c  | 1327 +++++++++++++++++
+ 5 files changed, 1348 insertions(+)
+ create mode 100644 drivers/media/platform/sunxi/sun60i-csic/Kconfig
+ create mode 100644 drivers/media/platform/sunxi/sun60i-csic/Makefile
+ create mode 100644 drivers/media/platform/sunxi/sun60i-csic/sun60i_csic.c
+
+diff --git a/drivers/media/platform/sunxi/Kconfig b/drivers/media/platform/sunxi/Kconfig
+index 2dd15083a..7a93fd0d4 100644
+--- a/drivers/media/platform/sunxi/Kconfig
++++ b/drivers/media/platform/sunxi/Kconfig
+@@ -4,6 +4,7 @@ comment "Sunxi media platform drivers"
+ 
+ source "drivers/media/platform/sunxi/sun4i-csi/Kconfig"
+ source "drivers/media/platform/sunxi/sun6i-csi/Kconfig"
++source "drivers/media/platform/sunxi/sun60i-csic/Kconfig"
+ source "drivers/media/platform/sunxi/sun6i-mipi-csi2/Kconfig"
+ source "drivers/media/platform/sunxi/sun8i-a83t-mipi-csi2/Kconfig"
+ source "drivers/media/platform/sunxi/sun8i-di/Kconfig"
+diff --git a/drivers/media/platform/sunxi/Makefile b/drivers/media/platform/sunxi/Makefile
+index 9aa01cb01..aa9eea980 100644
+--- a/drivers/media/platform/sunxi/Makefile
++++ b/drivers/media/platform/sunxi/Makefile
+@@ -2,6 +2,7 @@
+ 
+ obj-y		+= sun4i-csi/
+ obj-y		+= sun6i-csi/
++obj-y		+= sun60i-csic/
+ obj-y		+= sun6i-mipi-csi2/
+ obj-y		+= sun8i-a83t-mipi-csi2/
+ obj-y		+= sun8i-di/
+diff --git a/drivers/media/platform/sunxi/sun60i-csic/Kconfig b/drivers/media/platform/sunxi/sun60i-csic/Kconfig
+new file mode 100644
+index 000000000..5ea19cfd0
+--- /dev/null
++++ b/drivers/media/platform/sunxi/sun60i-csic/Kconfig
+@@ -0,0 +1,18 @@
++# SPDX-License-Identifier: GPL-2.0-only
++config VIDEO_SUN60I_CSIC
++	tristate "Allwinner A733 camera sensor interface controller"
++	depends on V4L_PLATFORM_DRIVERS && VIDEO_DEV
++	depends on ARCH_SUNXI || COMPILE_TEST
++	depends on HAS_DMA && PM
++	default m if ARCH_SUNXI
++	select MEDIA_CONTROLLER
++	select VIDEO_V4L2_SUBDEV_API
++	select VIDEOBUF2_DMA_CONTIG
++	select V4L2_FWNODE
++	help
++	  Raw capture from MIPI CSI-2 camera sensors with the CSIC of the
++	  Allwinner A733. Frames are written to memory as they come from
++	  the sensor; the ISP is not used.
++
++	  To compile this driver as a module, choose M here: the module
++	  will be called sun60i_csic.
+diff --git a/drivers/media/platform/sunxi/sun60i-csic/Makefile b/drivers/media/platform/sunxi/sun60i-csic/Makefile
+new file mode 100644
+index 000000000..4694a10b2
+--- /dev/null
++++ b/drivers/media/platform/sunxi/sun60i-csic/Makefile
+@@ -0,0 +1 @@
++obj-$(CONFIG_VIDEO_SUN60I_CSIC) += sun60i_csic.o
+diff --git a/drivers/media/platform/sunxi/sun60i-csic/sun60i_csic.c b/drivers/media/platform/sunxi/sun60i-csic/sun60i_csic.c
+new file mode 100644
+index 000000000..edb9cd27d
+--- /dev/null
++++ b/drivers/media/platform/sunxi/sun60i-csic/sun60i_csic.c
+@@ -0,0 +1,1327 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Allwinner A733 camera sensor interface controller: raw capture
++ *
++ * The CSIC takes MIPI CSI-2 data through a combo D-PHY, splits it into
++ * channels in a parser and writes it to memory with one of its DMA
++ * engines. This driver handles the first MIPI port, parser 0 and DMA 0,
++ * and captures Bayer frames as they come from the sensor. The ISP is
++ * left alone: raw formats pass its bridge untouched.
++ *
++ * The register programming follows the Allwinner vin driver (GPL-2.0)
++ * of the A733 BSP: combo_csi_reg.c, parser_reg.c, dma140_reg.c and
++ * top_reg.c, and the order in which vin.c starts the blocks.
++ */
++
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/dma-mapping.h>
++#include <linux/interrupt.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
++#include <linux/reset.h>
++
++#include <media/media-device.h>
++#include <media/v4l2-async.h>
++#include <media/v4l2-device.h>
++#include <media/v4l2-fwnode.h>
++#include <media/v4l2-ioctl.h>
++#include <media/v4l2-mc.h>
++#include <media/v4l2-subdev.h>
++#include <media/videobuf2-dma-contig.h>
++
++#define CSIC_NAME			"sun60i-csic"
++
++/* Clock control unit of the CSIC, at the start of its window */
++#define CCU_MODE			0x0000
++#define CCU_MODE_MCSI_CLK		BIT(0)
++#define CCU_MODE_MCSI_POST_CLK		BIT(1)
++#define CCU_MODE_GATING_DISABLE		BIT(31)
++#define CCU_PARSER_CLK_EN		0x0004
++#define CCU_PARSER_CLK(n)		BIT(n)
++#define CCU_COMBO_CLK(n)		BIT(8 + (n))
++#define CCU_ISP_CLK_EN			0x0008
++#define CCU_ISP_CLK(n)			BIT(n)
++#define CCU_ISP_BRIDGE_CLK(n)		BIT(4 + (n))
++#define CCU_ISP0_BRIDGE_GATING_DIS	BIT(20)
++#define CCU_ISP1_BRIDGE_GATING_DIS	BIT(21)
++#define CCU_POST_CLK_EN(n)		(0x000c + (n) * 4)
++#define CCU_POST_BK_CLK(n)		BIT(n)
++#define CCU_POST_VIPP_CLK(n)		BIT(8 + (n))
++#define CCU_POST_CLK			BIT(16)
++
++/* Top: routing between parsers, ISPs and post-processors */
++#define TOP_BASE			0x0800
++#define TOP_EN				(TOP_BASE + 0x000)
++#define TOP_EN_TOP			BIT(0)
++#define TOP_EN_ISP_BRIDGE		BIT(3)
++#define TOP_EN_ISP_BRIDGE_CH_DIS	BIT(20)
++#define TOP_EN_ISP1_BRIDGE_CH_DIS	BIT(21)
++#define TOP_ISP_IN(isp, in)		(TOP_BASE + 0x030 + (isp) * 16 + (in) * 4)
++#define TOP_VIPP_IN(n)			(TOP_BASE + 0x0a0 + (n) * 4)
++#define TOP_MBUS_REQ_MAX		(TOP_BASE + 0x0f0)
++#define TOP_MBUS_REQ_MCSI		GENMASK(4, 0)
++#define TOP_MBUS_REQ_MCSI1		GENMASK(12, 8)
++#define TOP_MBUS_REQ_MISP		GENMASK(20, 16)
++
++/* Combo receiver: shared top, then one D-PHY and one port per input */
++#define CMB_TOP				0x10000
++#define CMB_TOP_PHY			(CMB_TOP + 0x000)
++#define CMB_TOP_PWDNZ			BIT(0)
++#define CMB_TOP_RSTN			BIT(1)
++#define CMB_TOP_VREF_EN			BIT(2)
++#define CMB_TOP_LVLDO_EN		BIT(3)
++#define CMB_TOP_VREF_0P2		GENMASK(9, 8)
++#define CMB_TOP_VREF_0P9		GENMASK(11, 10)
++#define CMB_TOP_TRESCAL			(CMB_TOP + 0x004)
++#define CMB_TRESCAL_AUTO		BIT(0)
++#define CMB_TRESCAL_SOFT		BIT(1)
++#define CMB_TRESCAL_RESETN		BIT(2)
++#define CMB_TRESCAL_SET			GENMASK(8, 4)
++#define CMB_TRESCAL_RESULT		GENMASK(20, 16)
++
++#define CMB_PHY(n)			(CMB_TOP + 0x100 + (n) * 0x100)
++#define PHY_CTL				0x000
++#define PHY_CTL_PHY0_EN			BIT(0)
++#define PHY_CTL_LANEDT_EN		GENMASK(7, 4)
++#define PHY_CTL_LANECK_EN		GENMASK(9, 8)
++#define PHY_CTL_LP_PEFI			BIT(12)
++#define PHY_CTL_HS_PEFI			GENMASK(18, 16)
++#define PHY_CTL_IBIAS_EN		BIT(26)
++#define PHY_CTL_WORK_MODE		GENMASK(29, 28)
++#define PHY_OFSCAL0			0x008
++#define PHY_OFSCAL_AUTO			BIT(4)
++#define PHY_OFSCAL_SOFT			BIT(12)
++#define PHY_OFSCAL1			0x00c
++#define PHY_OFSCAL_SET			GENMASK(24, 20)
++#define PHY_DESKEW1			0x018
++#define PHY_DESKEW_LANECK		GENMASK(24, 20)
++#define PHY_TERM_CTL			0x020
++#define PHY_TERMDT_EN			GENMASK(3, 0)
++#define PHY_TERMCK_EN			GENMASK(5, 4)
++#define PHY_TERM_EN_DLY			GENMASK(23, 16)
++#define PHY_HS_CTL			0x024
++#define PHY_HSDT_EN			GENMASK(3, 0)
++#define PHY_HSCK_EN			GENMASK(5, 4)
++#define PHY_HS_DLY			GENMASK(23, 16)
++#define PHY_S2P_CTL			0x028
++#define PHY_S2P_EN			GENMASK(3, 0)
++#define PHY_S2P_WIDTH			GENMASK(9, 8)
++#define PHY_S2P_DLY			GENMASK(23, 16)
++#define PHY_MIPIRX_CTL			0x02c
++#define PHY_MIPIHS_SYNC_MODE		BIT(2)
++#define PHY_MIPI_LPDT_EN		GENMASK(11, 8)
++#define PHY_MIPI_LPCK_EN		GENMASK(13, 12)
++#define PHY_MIPILP_DBC_EN		BIT(16)
++#define PHY_FREQ_CNT			0x034
++#define PHY_FREQ_EN			BIT(0)
++#define PHY_FREQ_COUNT			GENMASK(31, 16)
++
++#define CMB_PORT(n)			(CMB_TOP + 0x1000 + (n) * 0x400)
++#define PORT_CTL			0x000
++#define PORT_CTL_EN			BIT(0)
++#define PORT_CTL_LANE_NUM		GENMASK(11, 8)
++#define PORT_CTL_CHANNEL_NUM		GENMASK(17, 16)
++#define PORT_CTL_OUT_NUM		BIT(31)
++#define PORT_LANE_MAP0			0x004
++#define PORT_LANE_MAP1			0x008
++#define PORT_MIPI_CFG			0x100
++#define PORT_MIPI_UNPACK_EN		BIT(0)
++#define PORT_MIPI_PH_BITORD		BIT(6)
++#define PORT_MIPI_YUV_SEQ		GENMASK(17, 16)
++#define PORT_MIPI_DI			0x108
++#define PORT_MIPI_CH0_DT		GENMASK(5, 0)
++#define PORT_MIPI_CH0_VC		GENMASK(7, 6)
++#define PORT_MIPI_DI_TRIG(ch)		(0x110 + (ch) * 0x20)
++#define PORT_TRIG_FS			BIT(0)
++#define PORT_TRIG_FE			BIT(1)
++#define PORT_TRIG_LS			BIT(2)
++#define PORT_TRIG_LE			BIT(3)
++#define PORT_TRIG_YUV			BIT(17)
++#define PORT_TRIG_RGB			BIT(18)
++#define PORT_TRIG_RAW			BIT(19)
++#define PORT_TRIG_SRC_IS_FIELD		BIT(30)
++#define PORT_MIPI_INT_PD(ch)		(0x118 + (ch) * 0x20)
++
++/* Parsers */
++#define PRS(n)				(0x20000 + (n) * 0x1000)
++#define PRS_EN				0x000
++#define PRS_EN_PRS			BIT(0)
++#define PRS_EN_MODE_MCSI		BIT(1)
++#define PRS_EN_PCLK			BIT(15)
++#define PRS_EN_MCSI			BIT(31)
++#define PRS_MCSI_IF_CFG			0x008
++#define PRS_MCSI_OUTPUT_MODE		BIT(5)
++#define PRS_MCSI_INPUT_SEQ		GENMASK(7, 6)
++#define PRS_CAP				0x00c
++#define PRS_CAP_CH0			GENMASK(1, 0)
++#define PRS_CAP_VCAP			2
++#define PRS_CH_INFMT(ch)		(0x024 + (ch) * 0x100)
++#define PRS_INFMT_RAW			0
++#define PRS_CH_HSIZE(ch)		(0x028 + (ch) * 0x100)
++#define PRS_CH_VSIZE(ch)		(0x02c + (ch) * 0x100)
++#define PRS_SIZE_START			GENMASK(12, 0)
++#define PRS_SIZE_LEN			GENMASK(28, 16)
++
++/* DMA engines (DMA 1.4) */
++#define DMA(n)				(0x30000 + (n) * 0x1000)
++#define DMA_TOP_EN			0x000
++#define DMA_TOP_EN_TOP			BIT(0)
++#define DMA_TOP_FLIP_SIZE_SW		BIT(28)
++#define DMA_TOP_BUF_LEN_SW		BIT(29)
++#define DMA_TOP_VFLIP_BUF_ADDR_SW	BIT(30)
++#define DMA_MUL_CH_CFG			0x004
++#define DMA_MUL_CH_EN			BIT(0)
++#define DMA_CH_EN			0x200
++#define DMA_CH_CAP_EN			BIT(0)
++#define DMA_CH_CFG			0x204
++#define DMA_CFG_MASK_NUM		GENMASK(5, 2)
++#define DMA_CFG_FPS_DS			GENMASK(9, 6)
++#define DMA_CFG_FIELD_SEL		GENMASK(11, 10)
++#define DMA_CFG_FIELD_EITHER		2
++#define DMA_CFG_HFLIP			BIT(12)
++#define DMA_CFG_VFLIP			BIT(13)
++#define DMA_CFG_OUTPUT_FMT		GENMASK(19, 16)
++#define DMA_CH_HSIZE			0x210
++#define DMA_CH_VSIZE			0x214
++#define DMA_SIZE_START			GENMASK(13, 0)
++#define DMA_SIZE_LEN			GENMASK(29, 16)
++#define DMA_CH_F0_BUFA			0x220
++#define DMA_ADDR_SHIFT			2
++#define DMA_CH_BUF_LEN			0x238
++#define DMA_BUF_LEN_Y			GENMASK(13, 0)
++#define DMA_BUF_LEN_C			GENMASK(29, 16)
++#define DMA_CH_FLIP_SIZE		0x23c
++#define DMA_FLIP_VALID_LEN		GENMASK(13, 0)
++#define DMA_FLIP_VER_LEN		GENMASK(29, 16)
++#define DMA_CH_INT_EN			0x250
++#define DMA_CH_INT_STA			0x254
++#define DMA_INT_CAPTURE_DONE		BIT(0)
++#define DMA_INT_FRAME_DONE		BIT(1)
++#define DMA_INT_BUF_0_OVERFLOW		BIT(2)
++#define DMA_INT_HBLANK_OVERFLOW		BIT(6)
++#define DMA_INT_VSYNC			BIT(7)
++#define DMA_INT_ADDR_NO_READY		BIT(17)
++#define DMA_INT_ADDR_OVERFLOW		BIT(18)
++#define DMA_INT_PIXEL_MISS		BIT(19)
++#define DMA_INT_LINE_MISS		BIT(21)
++#define DMA_INT_ERRORS			(DMA_INT_BUF_0_OVERFLOW | \
++					 DMA_INT_HBLANK_OVERFLOW | \
++					 DMA_INT_ADDR_NO_READY | \
++					 DMA_INT_ADDR_OVERFLOW | \
++					 DMA_INT_PIXEL_MISS | \
++					 DMA_INT_LINE_MISS)
++#define DMA_INT_ALL			GENMASK(31, 0)
++
++/* The blocks this driver uses: MIPI port 0, parser 0, ISP 0, DMA 0 */
++#define CSIC_MIPI			0
++#define CSIC_PARSER			0
++#define CSIC_DMA			0
++
++#define CSIC_MAX_LANES			4
++#define CSIC_MIN_SIZE			32
++#define CSIC_MAX_WIDTH			8188
++#define CSIC_MAX_HEIGHT			8188
++#define CSIC_MIN_BUFFERS		3
++
++struct csic_format {
++	u32 fourcc;
++	u32 mbus_code;
++	u8 data_type;		/* MIPI CSI-2 data type */
++	u8 dma_fmt;		/* DMA output format */
++	u8 bpp;			/* bytes per pixel in memory */
++};
++
++static const struct csic_format csic_formats[] = {
++	{ V4L2_PIX_FMT_SBGGR8, MEDIA_BUS_FMT_SBGGR8_1X8, 0x2a, 0, 1 },
++	{ V4L2_PIX_FMT_SGBRG8, MEDIA_BUS_FMT_SGBRG8_1X8, 0x2a, 0, 1 },
++	{ V4L2_PIX_FMT_SGRBG8, MEDIA_BUS_FMT_SGRBG8_1X8, 0x2a, 0, 1 },
++	{ V4L2_PIX_FMT_SRGGB8, MEDIA_BUS_FMT_SRGGB8_1X8, 0x2a, 0, 1 },
++	{ V4L2_PIX_FMT_SBGGR10, MEDIA_BUS_FMT_SBGGR10_1X10, 0x2b, 1, 2 },
++	{ V4L2_PIX_FMT_SGBRG10, MEDIA_BUS_FMT_SGBRG10_1X10, 0x2b, 1, 2 },
++	{ V4L2_PIX_FMT_SGRBG10, MEDIA_BUS_FMT_SGRBG10_1X10, 0x2b, 1, 2 },
++	{ V4L2_PIX_FMT_SRGGB10, MEDIA_BUS_FMT_SRGGB10_1X10, 0x2b, 1, 2 },
++	{ V4L2_PIX_FMT_SBGGR12, MEDIA_BUS_FMT_SBGGR12_1X12, 0x2c, 2, 2 },
++	{ V4L2_PIX_FMT_SGBRG12, MEDIA_BUS_FMT_SGBRG12_1X12, 0x2c, 2, 2 },
++	{ V4L2_PIX_FMT_SGRBG12, MEDIA_BUS_FMT_SGRBG12_1X12, 0x2c, 2, 2 },
++	{ V4L2_PIX_FMT_SRGGB12, MEDIA_BUS_FMT_SRGGB12_1X12, 0x2c, 2, 2 },
++};
++
++struct csic_buffer {
++	struct vb2_v4l2_buffer vb;
++	struct list_head list;
++};
++
++struct csic {
++	struct device *dev;
++	void __iomem *regs;
++	int irq;
++
++	struct clk_bulk_data *clks;
++	int num_clks;
++	struct clk *mod_clk;
++	struct clk *isp_clks[2];	/* ISP module and MBUS clocks */
++	struct reset_control *reset;
++
++	struct v4l2_device v4l2;
++	struct media_device mdev;
++	struct video_device vdev;
++	struct media_pad vdev_pad;
++	struct media_pipeline pipe;
++	struct vb2_queue queue;
++	struct mutex lock;		/* serialises the video node */
++
++	struct v4l2_async_notifier notifier;
++	struct v4l2_subdev *sensor;
++	u32 sensor_pad;
++	unsigned int lanes;
++
++	struct v4l2_pix_format fmt;
++	const struct csic_format *cfmt;
++
++	spinlock_t qlock;		/* protects the fields below */
++	struct list_head queued;
++	struct csic_buffer *active;	/* being written by the DMA */
++	struct csic_buffer *next;	/* latched at the next frame start */
++	bool streaming;
++	u32 sequence;
++
++	void *scratch;			/* frames with no buffer go here */
++	dma_addr_t scratch_dma;
++	size_t scratch_size;
++};
++
++static inline u32 csic_read(struct csic *csic, u32 reg)
++{
++	return readl(csic->regs + reg);
++}
++
++static inline void csic_write(struct csic *csic, u32 reg, u32 val)
++{
++	writel(val, csic->regs + reg);
++}
++
++static void csic_update(struct csic *csic, u32 reg, u32 mask, u32 val)
++{
++	u32 tmp = csic_read(csic, reg);
++
++	csic_write(csic, reg, (tmp & ~mask) | (val & mask));
++}
++
++static void csic_set(struct csic *csic, u32 reg, u32 bits)
++{
++	csic_update(csic, reg, bits, bits);
++}
++
++static void csic_clear(struct csic *csic, u32 reg, u32 bits)
++{
++	csic_update(csic, reg, bits, 0);
++}
++
++static const struct csic_format *csic_find_format(u32 fourcc)
++{
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(csic_formats); i++)
++		if (csic_formats[i].fourcc == fourcc)
++			return &csic_formats[i];
++
++	return NULL;
++}
++
++/* Hardware: clocks and routing inside the CSIC (vin.c: vin_md_set_power) */
++static void csic_top_start(struct csic *csic)
++{
++	/* Clock gating stays enabled on the A733 */
++	csic_clear(csic, CCU_MODE, CCU_MODE_GATING_DISABLE);
++	csic_clear(csic, CCU_ISP_CLK_EN,
++		   CCU_ISP0_BRIDGE_GATING_DIS | CCU_ISP1_BRIDGE_GATING_DIS);
++	csic_set(csic, CCU_MODE, CCU_MODE_MCSI_CLK | CCU_MODE_MCSI_POST_CLK);
++	csic_set(csic, CCU_POST_CLK_EN(0), CCU_POST_CLK);
++	csic_set(csic, CCU_POST_CLK_EN(1), CCU_POST_CLK);
++
++	csic_set(csic, TOP_EN, TOP_EN_ISP_BRIDGE);
++	csic_clear(csic, TOP_EN,
++		   TOP_EN_ISP_BRIDGE_CH_DIS | TOP_EN_ISP1_BRIDGE_CH_DIS);
++
++	/* Clocks of the blocks on the path, as vin_subdev_ccu_en() */
++	csic_set(csic, CCU_PARSER_CLK_EN,
++		 CCU_COMBO_CLK(CSIC_MIPI / 2) | CCU_PARSER_CLK(CSIC_PARSER));
++	csic_set(csic, CCU_ISP_CLK_EN, CCU_ISP_CLK(0) | CCU_ISP_BRIDGE_CLK(0));
++	csic_set(csic, CCU_POST_CLK_EN(0),
++		 CCU_POST_VIPP_CLK(CSIC_DMA) | CCU_POST_BK_CLK(CSIC_DMA));
++
++	csic_set(csic, TOP_EN, TOP_EN_TOP);
++	csic_update(csic, TOP_MBUS_REQ_MAX,
++		    TOP_MBUS_REQ_MCSI | TOP_MBUS_REQ_MCSI1 | TOP_MBUS_REQ_MISP,
++		    FIELD_PREP(TOP_MBUS_REQ_MCSI, 0xf) |
++		    FIELD_PREP(TOP_MBUS_REQ_MCSI1, 0xf) |
++		    FIELD_PREP(TOP_MBUS_REQ_MISP, 0xf));
++
++	/* Parser 0 channel 0 into ISP 0 input 0, ISP 0 channel 0 into VIPP 0 */
++	csic_write(csic, TOP_ISP_IN(0, 0), CSIC_PARSER * 4 + 0);
++	csic_write(csic, TOP_VIPP_IN(CSIC_DMA), 0 * 4 + 0);
++}
++
++static void csic_top_stop(struct csic *csic)
++{
++	csic_clear(csic, TOP_EN, TOP_EN_TOP);
++	csic_clear(csic, TOP_EN, TOP_EN_ISP_BRIDGE);
++	csic_clear(csic, CCU_POST_CLK_EN(1), CCU_POST_CLK);
++	csic_clear(csic, CCU_POST_CLK_EN(0), CCU_POST_CLK);
++	csic_clear(csic, CCU_MODE, CCU_MODE_MCSI_CLK | CCU_MODE_MCSI_POST_CLK);
++	csic_set(csic, CCU_MODE, CCU_MODE_GATING_DISABLE);
++}
++
++/* Hardware: combo D-PHY and MIPI port (combo_csi_reg.c, sunxi_mipi.c) */
++static void csic_mipi_start(struct csic *csic)
++{
++	const u32 phy = CMB_PHY(CSIC_MIPI);
++	const u32 port = CMB_PORT(CSIC_MIPI);
++	u32 lane_mask = GENMASK(csic->lanes - 1, 0);
++	unsigned long csi_mhz = clk_get_rate(csic->mod_clk) / 1000000;
++	u32 freq_cnt, s2p_dly, map = 0;
++	unsigned int i;
++
++	/* Settle delay of the serial to parallel stage */
++	freq_cnt = FIELD_GET(PHY_FREQ_COUNT, csic_read(csic, phy + PHY_FREQ_CNT));
++	s2p_dly = 145 * csi_mhz / 1000 + freq_cnt / 800 - 10;
++
++	/* PHY top: references, termination calibration, power */
++	csic_update(csic, CMB_TOP_PHY, CMB_TOP_VREF_0P9 | CMB_TOP_VREF_0P2,
++		    FIELD_PREP(CMB_TOP_VREF_0P9, 0x2) |
++		    FIELD_PREP(CMB_TOP_VREF_0P2, 0x3));
++	csic_set(csic, CMB_TOP_TRESCAL, CMB_TRESCAL_AUTO | CMB_TRESCAL_SOFT);
++	csic_update(csic, CMB_TOP_TRESCAL, CMB_TRESCAL_SET | CMB_TRESCAL_RESULT,
++		    FIELD_PREP(CMB_TRESCAL_SET, 0x10) |
++		    FIELD_PREP(CMB_TRESCAL_RESULT, 0x10));
++	csic_set(csic, CMB_TOP_PHY, CMB_TOP_PWDNZ);
++	csic_set(csic, CMB_TOP_PHY, CMB_TOP_RSTN);
++	csic_set(csic, CMB_TOP_PHY, CMB_TOP_VREF_EN);
++	csic_set(csic, CMB_TOP_PHY, CMB_TOP_LVLDO_EN);
++	csic_clear(csic, CMB_TOP_TRESCAL, CMB_TRESCAL_RESETN);
++	csic_set(csic, CMB_TOP_TRESCAL, CMB_TRESCAL_RESETN);
++
++	/* D-PHY in MIPI mode: low power receivers on, HS termination off */
++	csic_update(csic, phy + PHY_CTL, PHY_CTL_LANEDT_EN | PHY_CTL_LANECK_EN,
++		    FIELD_PREP(PHY_CTL_LANEDT_EN, lane_mask) |
++		    FIELD_PREP(PHY_CTL_LANECK_EN, 0x1));
++	csic_update(csic, phy + PHY_CTL,
++		    PHY_CTL_IBIAS_EN | PHY_CTL_LP_PEFI | PHY_CTL_HS_PEFI |
++		    PHY_CTL_WORK_MODE,
++		    PHY_CTL_IBIAS_EN | PHY_CTL_LP_PEFI |
++		    FIELD_PREP(PHY_CTL_HS_PEFI, 0x4));
++	csic_clear(csic, phy + PHY_OFSCAL0, PHY_OFSCAL_AUTO);
++	csic_set(csic, phy + PHY_OFSCAL0, PHY_OFSCAL_SOFT);
++	csic_update(csic, phy + PHY_OFSCAL1, PHY_OFSCAL_SET,
++		    FIELD_PREP(PHY_OFSCAL_SET, 0x13));
++	csic_clear(csic, phy + PHY_TERM_CTL,
++		   PHY_TERM_EN_DLY | PHY_TERMDT_EN | PHY_TERMCK_EN);
++	csic_clear(csic, phy + PHY_HS_CTL,
++		   PHY_HS_DLY | PHY_HSDT_EN | PHY_HSCK_EN);
++	csic_update(csic, phy + PHY_S2P_CTL,
++		    PHY_S2P_EN | PHY_S2P_WIDTH | PHY_S2P_DLY,
++		    FIELD_PREP(PHY_S2P_WIDTH, 0x3) |
++		    FIELD_PREP(PHY_S2P_DLY, s2p_dly));
++	csic_update(csic, phy + PHY_MIPIRX_CTL,
++		    PHY_MIPI_LPDT_EN | PHY_MIPI_LPCK_EN |
++		    PHY_MIPIHS_SYNC_MODE | PHY_MIPILP_DBC_EN,
++		    FIELD_PREP(PHY_MIPI_LPDT_EN, lane_mask) |
++		    FIELD_PREP(PHY_MIPI_LPCK_EN, 0x1) | PHY_MIPILP_DBC_EN);
++	csic_set(csic, phy + PHY_CTL, PHY_CTL_PHY0_EN);
++	csic_set(csic, phy + PHY_FREQ_CNT, PHY_FREQ_EN);
++	csic_update(csic, phy + PHY_DESKEW1, PHY_DESKEW_LANECK,
++		    FIELD_PREP(PHY_DESKEW_LANECK, 0x2));
++
++	/* Port: one virtual channel, data lanes of PHY A in order */
++	csic_set(csic, port + PORT_MIPI_DI_TRIG(0),
++		 PORT_TRIG_FS | PORT_TRIG_FE | PORT_TRIG_LS | PORT_TRIG_LE |
++		 PORT_TRIG_YUV | PORT_TRIG_RGB | PORT_TRIG_RAW);
++	csic_update(csic, port + PORT_CTL,
++		    PORT_CTL_LANE_NUM | PORT_CTL_OUT_NUM | PORT_CTL_CHANNEL_NUM,
++		    FIELD_PREP(PORT_CTL_LANE_NUM, csic->lanes) |
++		    (csic->lanes == 4 ? PORT_CTL_OUT_NUM : 0));
++	for (i = 0; i < csic->lanes; i++)
++		map |= i << (i * 4);
++	csic_write(csic, port + PORT_LANE_MAP0, map);
++	csic_write(csic, port + PORT_LANE_MAP1, 0);
++	csic_update(csic, port + PORT_MIPI_CFG,
++		    PORT_MIPI_UNPACK_EN | PORT_MIPI_PH_BITORD | PORT_MIPI_YUV_SEQ,
++		    PORT_MIPI_UNPACK_EN);
++	csic_write(csic, port + PORT_MIPI_DI,
++		   FIELD_PREP(PORT_MIPI_CH0_DT, csic->cfmt->data_type));
++	csic_clear(csic, port + PORT_MIPI_DI_TRIG(0), PORT_TRIG_SRC_IS_FIELD);
++	csic_set(csic, port + PORT_CTL, PORT_CTL_EN);
++}
++
++static void csic_mipi_stop(struct csic *csic)
++{
++	csic_clear(csic, CMB_PORT(CSIC_MIPI) + PORT_CTL, PORT_CTL_EN);
++	csic_clear(csic, CMB_PHY(CSIC_MIPI) + PHY_CTL, PHY_CTL_PHY0_EN);
++	csic_clear(csic, CMB_PHY(CSIC_MIPI) + PHY_FREQ_CNT, PHY_FREQ_EN);
++	csic_clear(csic, CMB_TOP_PHY, CMB_TOP_RSTN);
++	csic_clear(csic, CMB_TOP_PHY, CMB_TOP_PWDNZ);
++	csic_clear(csic, CMB_TOP_PHY, CMB_TOP_VREF_EN | CMB_TOP_LVLDO_EN);
++}
++
++/* Hardware: parser (parser_reg.c, sunxi_csi.c) */
++static void csic_parser_start(struct csic *csic)
++{
++	const u32 prs = PRS(CSIC_PARSER);
++
++	csic_set(csic, prs + PRS_EN, PRS_EN_PCLK);
++	csic_set(csic, prs + PRS_EN, PRS_EN_PRS);
++	csic_clear(csic, prs + PRS_EN, PRS_EN_PRS);
++	csic_set(csic, prs + PRS_EN, PRS_EN_PRS);
++
++	csic_set(csic, prs + PRS_EN, PRS_EN_MODE_MCSI);
++	/* Progressive input: field mode output, raw sequence */
++	csic_clear(csic, prs + PRS_MCSI_IF_CFG,
++		   PRS_MCSI_OUTPUT_MODE | PRS_MCSI_INPUT_SEQ);
++	csic_set(csic, prs + PRS_EN, PRS_EN_MCSI);
++
++	csic_write(csic, prs + PRS_CH_INFMT(0), PRS_INFMT_RAW);
++	csic_write(csic, prs + PRS_CH_HSIZE(0),
++		   FIELD_PREP(PRS_SIZE_LEN, csic->fmt.width));
++	csic_write(csic, prs + PRS_CH_VSIZE(0),
++		   FIELD_PREP(PRS_SIZE_LEN, csic->fmt.height));
++	csic_update(csic, prs + PRS_CAP, PRS_CAP_CH0,
++		    FIELD_PREP(PRS_CAP_CH0, PRS_CAP_VCAP));
++}
++
++static void csic_parser_stop(struct csic *csic)
++{
++	const u32 prs = PRS(CSIC_PARSER);
++
++	csic_clear(csic, prs + PRS_EN, PRS_EN_MCSI);
++	csic_write(csic, prs + PRS_CAP, 0);
++	csic_clear(csic, prs + PRS_EN, PRS_EN_PRS);
++	csic_clear(csic, prs + PRS_EN, PRS_EN_PCLK);
++}
++
++/* Hardware: DMA (dma140_reg.c, vin_video.c) */
++static void csic_dma_set_addr(struct csic *csic, dma_addr_t addr)
++{
++	csic_write(csic, DMA(CSIC_DMA) + DMA_CH_F0_BUFA,
++		   (u32)(addr >> DMA_ADDR_SHIFT));
++}
++
++static void csic_dma_start(struct csic *csic, dma_addr_t first)
++{
++	const u32 dma = DMA(CSIC_DMA);
++	u32 line = csic->fmt.width * csic->cfmt->bpp;
++
++	csic_set(csic, dma + DMA_TOP_EN, DMA_TOP_EN_TOP);
++	csic_clear(csic, dma + DMA_MUL_CH_CFG, DMA_MUL_CH_EN);
++	csic_clear(csic, dma + DMA_TOP_EN,
++		   DMA_TOP_BUF_LEN_SW | DMA_TOP_FLIP_SIZE_SW |
++		   DMA_TOP_VFLIP_BUF_ADDR_SW);
++
++	csic_update(csic, dma + DMA_CH_CFG,
++		    DMA_CFG_MASK_NUM | DMA_CFG_FPS_DS | DMA_CFG_FIELD_SEL |
++		    DMA_CFG_HFLIP | DMA_CFG_VFLIP | DMA_CFG_OUTPUT_FMT,
++		    FIELD_PREP(DMA_CFG_FIELD_SEL, DMA_CFG_FIELD_EITHER) |
++		    FIELD_PREP(DMA_CFG_OUTPUT_FMT, csic->cfmt->dma_fmt));
++	csic_write(csic, dma + DMA_CH_HSIZE,
++		   FIELD_PREP(DMA_SIZE_LEN, csic->fmt.width));
++	csic_write(csic, dma + DMA_CH_VSIZE,
++		   FIELD_PREP(DMA_SIZE_LEN, csic->fmt.height));
++	csic_write(csic, dma + DMA_CH_BUF_LEN,
++		   FIELD_PREP(DMA_BUF_LEN_Y, line) |
++		   FIELD_PREP(DMA_BUF_LEN_C, line));
++	/* Raw formats: one pixel per flip unit */
++	csic_write(csic, dma + DMA_CH_FLIP_SIZE,
++		   FIELD_PREP(DMA_FLIP_VALID_LEN, csic->fmt.width) |
++		   FIELD_PREP(DMA_FLIP_VER_LEN, csic->fmt.height));
++
++	csic_dma_set_addr(csic, first);
++
++	csic_write(csic, dma + DMA_CH_INT_STA, DMA_INT_ALL);
++	csic_write(csic, dma + DMA_CH_INT_EN,
++		   DMA_INT_VSYNC | DMA_INT_FRAME_DONE | DMA_INT_ERRORS);
++
++	csic_set(csic, dma + DMA_CH_EN, DMA_CH_CAP_EN);
++}
++
++static void csic_dma_stop(struct csic *csic)
++{
++	const u32 dma = DMA(CSIC_DMA);
++
++	csic_clear(csic, dma + DMA_CH_EN, DMA_CH_CAP_EN);
++	csic_write(csic, dma + DMA_CH_INT_EN, 0);
++	csic_write(csic, dma + DMA_CH_INT_STA, DMA_INT_ALL);
++	csic_clear(csic, dma + DMA_TOP_EN, DMA_TOP_EN_TOP);
++}
++
++static dma_addr_t csic_buf_addr(struct csic_buffer *buf)
++{
++	return vb2_dma_contig_plane_dma_addr(&buf->vb.vb2_buf, 0);
++}
++
++static struct csic_buffer *csic_pop_buffer(struct csic *csic)
++{
++	struct csic_buffer *buf;
++
++	buf = list_first_entry_or_null(&csic->queued, struct csic_buffer, list);
++	if (buf)
++		list_del(&buf->list);
++
++	return buf;
++}
++
++/*
++ * The DMA latches the address in F0_BUFA when a frame starts, so at each
++ * frame start the frame before it is complete, and the address for the
++ * frame after this one can be written.
++ */
++static irqreturn_t csic_irq(int irq, void *data)
++{
++	struct csic *csic = data;
++	const u32 dma = DMA(CSIC_DMA);
++	struct csic_buffer *done;
++	u32 status;
++
++	status = csic_read(csic, dma + DMA_CH_INT_STA) &
++		 csic_read(csic, dma + DMA_CH_INT_EN);
++	if (!status)
++		return IRQ_NONE;
++
++	csic_write(csic, dma + DMA_CH_INT_STA, status);
++
++	if (status & DMA_INT_ERRORS)
++		dev_dbg_ratelimited(csic->dev, "DMA error status %#x\n",
++				    (u32)(status & DMA_INT_ERRORS));
++
++	if (!(status & DMA_INT_VSYNC))
++		return IRQ_HANDLED;
++
++	spin_lock(&csic->qlock);
++
++	if (!csic->streaming)
++		goto unlock;
++
++	done = csic->active;
++	if (done) {
++		done->vb.vb2_buf.timestamp = ktime_get_ns();
++		done->vb.sequence = csic->sequence;
++		done->vb.field = V4L2_FIELD_NONE;
++		vb2_buffer_done(&done->vb.vb2_buf, VB2_BUF_STATE_DONE);
++	}
++	csic->sequence++;
++
++	csic->active = csic->next;
++	csic->next = csic_pop_buffer(csic);
++	csic_dma_set_addr(csic, csic->next ? csic_buf_addr(csic->next) :
++					     csic->scratch_dma);
++
++unlock:
++	spin_unlock(&csic->qlock);
++
++	return IRQ_HANDLED;
++}
++
++/* Video buffers */
++static int csic_queue_setup(struct vb2_queue *vq, unsigned int *nbuffers,
++			    unsigned int *nplanes, unsigned int sizes[],
++			    struct device *alloc_devs[])
++{
++	struct csic *csic = vb2_get_drv_priv(vq);
++	unsigned int size = csic->fmt.sizeimage;
++
++	if (*nplanes)
++		return sizes[0] < size ? -EINVAL : 0;
++
++	*nplanes = 1;
++	sizes[0] = size;
++
++	return 0;
++}
++
++static int csic_buf_prepare(struct vb2_buffer *vb)
++{
++	struct csic *csic = vb2_get_drv_priv(vb->vb2_queue);
++	unsigned long size = csic->fmt.sizeimage;
++
++	if (vb2_plane_size(vb, 0) < size) {
++		dev_err(csic->dev, "buffer too small (%lu < %lu)\n",
++			vb2_plane_size(vb, 0), size);
++		return -EINVAL;
++	}
++
++	vb2_set_plane_payload(vb, 0, size);
++
++	return 0;
++}
++
++static void csic_buf_queue(struct vb2_buffer *vb)
++{
++	struct csic *csic = vb2_get_drv_priv(vb->vb2_queue);
++	struct vb2_v4l2_buffer *vbuf = to_vb2_v4l2_buffer(vb);
++	struct csic_buffer *buf = container_of(vbuf, struct csic_buffer, vb);
++	unsigned long flags;
++
++	spin_lock_irqsave(&csic->qlock, flags);
++	list_add_tail(&buf->list, &csic->queued);
++	spin_unlock_irqrestore(&csic->qlock, flags);
++}
++
++static void csic_return_buffers(struct csic *csic, enum vb2_buffer_state state)
++{
++	struct csic_buffer *buf, *tmp;
++	unsigned long flags;
++
++	spin_lock_irqsave(&csic->qlock, flags);
++	if (csic->active)
++		vb2_buffer_done(&csic->active->vb.vb2_buf, state);
++	if (csic->next)
++		vb2_buffer_done(&csic->next->vb.vb2_buf, state);
++	csic->active = NULL;
++	csic->next = NULL;
++	list_for_each_entry_safe(buf, tmp, &csic->queued, list) {
++		list_del(&buf->list);
++		vb2_buffer_done(&buf->vb.vb2_buf, state);
++	}
++	spin_unlock_irqrestore(&csic->qlock, flags);
++}
++
++static int csic_check_sensor_format(struct csic *csic)
++{
++	struct v4l2_subdev_format fmt = {
++		.which = V4L2_SUBDEV_FORMAT_ACTIVE,
++		.pad = csic->sensor_pad,
++	};
++	int ret;
++
++	ret = v4l2_subdev_call_state_active(csic->sensor, pad, get_fmt, &fmt);
++	if (ret)
++		return ret;
++
++	if (fmt.format.code != csic->cfmt->mbus_code ||
++	    fmt.format.width != csic->fmt.width ||
++	    fmt.format.height != csic->fmt.height) {
++		dev_dbg(csic->dev,
++			"sensor gives %#x %ux%u, video node wants %#x %ux%u\n",
++			fmt.format.code, fmt.format.width, fmt.format.height,
++			csic->cfmt->mbus_code, csic->fmt.width,
++			csic->fmt.height);
++		return -EPIPE;
++	}
++
++	return 0;
++}
++
++static int csic_start_streaming(struct vb2_queue *vq, unsigned int count)
++{
++	struct csic *csic = vb2_get_drv_priv(vq);
++	unsigned long flags;
++	int ret;
++
++	if (!csic->sensor) {
++		ret = -ENODEV;
++		goto err_return;
++	}
++
++	ret = video_device_pipeline_start(&csic->vdev, &csic->pipe);
++	if (ret)
++		goto err_return;
++
++	ret = csic_check_sensor_format(csic);
++	if (ret)
++		goto err_pipeline;
++
++	csic->scratch_size = csic->fmt.sizeimage;
++	csic->scratch = dma_alloc_coherent(csic->dev, csic->scratch_size,
++					   &csic->scratch_dma, GFP_KERNEL);
++	if (!csic->scratch) {
++		ret = -ENOMEM;
++		goto err_pipeline;
++	}
++
++	ret = pm_runtime_resume_and_get(csic->dev);
++	if (ret)
++		goto err_scratch;
++
++	spin_lock_irqsave(&csic->qlock, flags);
++	csic->sequence = 0;
++	csic->active = NULL;
++	csic->next = csic_pop_buffer(csic);
++	csic->streaming = true;
++	spin_unlock_irqrestore(&csic->qlock, flags);
++
++	/* Order of vin.c: MIPI, DMA, parser, then the sensor */
++	csic_top_start(csic);
++	csic_mipi_start(csic);
++	csic_dma_start(csic, csic->next ? csic_buf_addr(csic->next) :
++					  csic->scratch_dma);
++	csic_parser_start(csic);
++
++	ret = v4l2_subdev_enable_streams(csic->sensor, csic->sensor_pad,
++					 BIT_ULL(0));
++	if (ret) {
++		dev_err(csic->dev, "sensor did not start: %d\n", ret);
++		goto err_hw;
++	}
++
++	return 0;
++
++err_hw:
++	spin_lock_irqsave(&csic->qlock, flags);
++	csic->streaming = false;
++	spin_unlock_irqrestore(&csic->qlock, flags);
++	csic_parser_stop(csic);
++	csic_dma_stop(csic);
++	csic_mipi_stop(csic);
++	csic_top_stop(csic);
++	pm_runtime_put(csic->dev);
++err_scratch:
++	dma_free_coherent(csic->dev, csic->scratch_size, csic->scratch,
++			  csic->scratch_dma);
++	csic->scratch = NULL;
++err_pipeline:
++	video_device_pipeline_stop(&csic->vdev);
++err_return:
++	csic_return_buffers(csic, VB2_BUF_STATE_QUEUED);
++
++	return ret;
++}
++
++static void csic_stop_streaming(struct vb2_queue *vq)
++{
++	struct csic *csic = vb2_get_drv_priv(vq);
++	unsigned long flags;
++
++	v4l2_subdev_disable_streams(csic->sensor, csic->sensor_pad, BIT_ULL(0));
++
++	csic_parser_stop(csic);
++	csic_dma_stop(csic);
++	csic_mipi_stop(csic);
++	csic_top_stop(csic);
++
++	spin_lock_irqsave(&csic->qlock, flags);
++	csic->streaming = false;
++	spin_unlock_irqrestore(&csic->qlock, flags);
++	synchronize_irq(csic->irq);
++
++	pm_runtime_put(csic->dev);
++
++	dma_free_coherent(csic->dev, csic->scratch_size, csic->scratch,
++			  csic->scratch_dma);
++	csic->scratch = NULL;
++
++	video_device_pipeline_stop(&csic->vdev);
++	csic_return_buffers(csic, VB2_BUF_STATE_ERROR);
++}
++
++static const struct vb2_ops csic_vb2_ops = {
++	.queue_setup		= csic_queue_setup,
++	.buf_prepare		= csic_buf_prepare,
++	.buf_queue		= csic_buf_queue,
++	.start_streaming	= csic_start_streaming,
++	.stop_streaming		= csic_stop_streaming,
++};
++
++/* Video node */
++static void csic_fill_format(struct v4l2_pix_format *pix,
++			     const struct csic_format **out)
++{
++	const struct csic_format *cfmt = csic_find_format(pix->pixelformat);
++
++	if (!cfmt)
++		cfmt = &csic_formats[7];	/* SRGGB10 */
++
++	pix->pixelformat = cfmt->fourcc;
++	pix->width = clamp_t(u32, ALIGN(pix->width, 2), CSIC_MIN_SIZE,
++			     CSIC_MAX_WIDTH);
++	pix->height = clamp_t(u32, ALIGN(pix->height, 2), CSIC_MIN_SIZE,
++			      CSIC_MAX_HEIGHT);
++	pix->field = V4L2_FIELD_NONE;
++	pix->bytesperline = pix->width * cfmt->bpp;
++	pix->sizeimage = pix->bytesperline * pix->height;
++	pix->colorspace = V4L2_COLORSPACE_RAW;
++	pix->ycbcr_enc = V4L2_YCBCR_ENC_DEFAULT;
++	pix->quantization = V4L2_QUANTIZATION_FULL_RANGE;
++	pix->xfer_func = V4L2_XFER_FUNC_NONE;
++
++	if (out)
++		*out = cfmt;
++}
++
++static int csic_querycap(struct file *file, void *fh,
++			 struct v4l2_capability *cap)
++{
++	strscpy(cap->driver, CSIC_NAME, sizeof(cap->driver));
++	strscpy(cap->card, "Allwinner A733 CSIC", sizeof(cap->card));
++
++	return 0;
++}
++
++static int csic_enum_fmt(struct file *file, void *fh, struct v4l2_fmtdesc *f)
++{
++	unsigned int i, n = 0;
++
++	for (i = 0; i < ARRAY_SIZE(csic_formats); i++) {
++		if (f->mbus_code && csic_formats[i].mbus_code != f->mbus_code)
++			continue;
++		if (n++ == f->index) {
++			f->pixelformat = csic_formats[i].fourcc;
++			return 0;
++		}
++	}
++
++	return -EINVAL;
++}
++
++static int csic_enum_framesizes(struct file *file, void *fh,
++				struct v4l2_frmsizeenum *fsize)
++{
++	if (fsize->index || !csic_find_format(fsize->pixel_format))
++		return -EINVAL;
++
++	fsize->type = V4L2_FRMSIZE_TYPE_STEPWISE;
++	fsize->stepwise.min_width = CSIC_MIN_SIZE;
++	fsize->stepwise.max_width = CSIC_MAX_WIDTH;
++	fsize->stepwise.step_width = 2;
++	fsize->stepwise.min_height = CSIC_MIN_SIZE;
++	fsize->stepwise.max_height = CSIC_MAX_HEIGHT;
++	fsize->stepwise.step_height = 2;
++
++	return 0;
++}
++
++static int csic_g_fmt(struct file *file, void *fh, struct v4l2_format *f)
++{
++	struct csic *csic = video_drvdata(file);
++
++	f->fmt.pix = csic->fmt;
++
++	return 0;
++}
++
++static int csic_try_fmt(struct file *file, void *fh, struct v4l2_format *f)
++{
++	csic_fill_format(&f->fmt.pix, NULL);
++
++	return 0;
++}
++
++static int csic_s_fmt(struct file *file, void *fh, struct v4l2_format *f)
++{
++	struct csic *csic = video_drvdata(file);
++
++	if (vb2_is_busy(&csic->queue))
++		return -EBUSY;
++
++	csic_fill_format(&f->fmt.pix, &csic->cfmt);
++	csic->fmt = f->fmt.pix;
++
++	return 0;
++}
++
++static const struct v4l2_ioctl_ops csic_ioctl_ops = {
++	.vidioc_querycap		= csic_querycap,
++	.vidioc_enum_fmt_vid_cap	= csic_enum_fmt,
++	.vidioc_enum_framesizes		= csic_enum_framesizes,
++	.vidioc_g_fmt_vid_cap		= csic_g_fmt,
++	.vidioc_try_fmt_vid_cap		= csic_try_fmt,
++	.vidioc_s_fmt_vid_cap		= csic_s_fmt,
++
++	.vidioc_reqbufs			= vb2_ioctl_reqbufs,
++	.vidioc_create_bufs		= vb2_ioctl_create_bufs,
++	.vidioc_prepare_buf		= vb2_ioctl_prepare_buf,
++	.vidioc_querybuf		= vb2_ioctl_querybuf,
++	.vidioc_qbuf			= vb2_ioctl_qbuf,
++	.vidioc_dqbuf			= vb2_ioctl_dqbuf,
++	.vidioc_expbuf			= vb2_ioctl_expbuf,
++	.vidioc_streamon		= vb2_ioctl_streamon,
++	.vidioc_streamoff		= vb2_ioctl_streamoff,
++};
++
++static const struct v4l2_file_operations csic_fops = {
++	.owner		= THIS_MODULE,
++	.open		= v4l2_fh_open,
++	.release	= vb2_fop_release,
++	.unlocked_ioctl	= video_ioctl2,
++	.read		= vb2_fop_read,
++	.mmap		= vb2_fop_mmap,
++	.poll		= vb2_fop_poll,
++};
++
++static int csic_link_validate(struct media_link *link)
++{
++	/* The format check needs the video node format: see start_streaming */
++	return 0;
++}
++
++static const struct media_entity_operations csic_entity_ops = {
++	.link_validate	= csic_link_validate,
++};
++
++static int csic_register_video(struct csic *csic)
++{
++	struct video_device *vdev = &csic->vdev;
++	struct vb2_queue *q = &csic->queue;
++	int ret;
++
++	q->type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
++	q->io_modes = VB2_MMAP | VB2_DMABUF | VB2_READ;
++	q->drv_priv = csic;
++	q->buf_struct_size = sizeof(struct csic_buffer);
++	q->ops = &csic_vb2_ops;
++	q->mem_ops = &vb2_dma_contig_memops;
++	q->timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC;
++	q->lock = &csic->lock;
++	q->dev = csic->dev;
++	q->min_queued_buffers = CSIC_MIN_BUFFERS;
++
++	ret = vb2_queue_init(q);
++	if (ret)
++		return ret;
++
++	csic->vdev_pad.flags = MEDIA_PAD_FL_SINK | MEDIA_PAD_FL_MUST_CONNECT;
++	vdev->entity.ops = &csic_entity_ops;
++	ret = media_entity_pads_init(&vdev->entity, 1, &csic->vdev_pad);
++	if (ret)
++		return ret;
++
++	strscpy(vdev->name, CSIC_NAME, sizeof(vdev->name));
++	vdev->v4l2_dev = &csic->v4l2;
++	vdev->fops = &csic_fops;
++	vdev->ioctl_ops = &csic_ioctl_ops;
++	vdev->release = video_device_release_empty;
++	vdev->lock = &csic->lock;
++	vdev->queue = q;
++	vdev->vfl_dir = VFL_DIR_RX;
++	vdev->device_caps = V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_STREAMING |
++			    V4L2_CAP_READWRITE | V4L2_CAP_IO_MC;
++	video_set_drvdata(vdev, csic);
++
++	return video_register_device(vdev, VFL_TYPE_VIDEO, -1);
++}
++
++/* Sensor binding */
++static int csic_notify_bound(struct v4l2_async_notifier *notifier,
++			     struct v4l2_subdev *sd,
++			     struct v4l2_async_connection *asc)
++{
++	struct csic *csic = container_of(notifier, struct csic, notifier);
++	int pad, ret;
++
++	pad = media_entity_get_fwnode_pad(&sd->entity, asc->match.fwnode,
++					  MEDIA_PAD_FL_SOURCE);
++	if (pad < 0) {
++		dev_err(csic->dev, "no source pad on %s\n", sd->name);
++		return pad;
++	}
++
++	ret = media_create_pad_link(&sd->entity, pad, &csic->vdev.entity, 0,
++				    MEDIA_LNK_FL_ENABLED |
++				    MEDIA_LNK_FL_IMMUTABLE);
++	if (ret)
++		return ret;
++
++	csic->sensor = sd;
++	csic->sensor_pad = pad;
++
++	return 0;
++}
++
++static void csic_notify_unbind(struct v4l2_async_notifier *notifier,
++			       struct v4l2_subdev *sd,
++			       struct v4l2_async_connection *asc)
++{
++	struct csic *csic = container_of(notifier, struct csic, notifier);
++
++	csic->sensor = NULL;
++}
++
++static int csic_notify_complete(struct v4l2_async_notifier *notifier)
++{
++	struct csic *csic = container_of(notifier, struct csic, notifier);
++
++	return v4l2_device_register_subdev_nodes(&csic->v4l2);
++}
++
++static const struct v4l2_async_notifier_operations csic_notify_ops = {
++	.bound		= csic_notify_bound,
++	.unbind		= csic_notify_unbind,
++	.complete	= csic_notify_complete,
++};
++
++static int csic_parse_dt(struct csic *csic)
++{
++	struct v4l2_fwnode_endpoint vep = {
++		.bus_type = V4L2_MBUS_CSI2_DPHY,
++	};
++	struct v4l2_async_connection *asc;
++	struct fwnode_handle *ep;
++	int ret;
++
++	v4l2_async_nf_init(&csic->notifier, &csic->v4l2);
++	csic->notifier.ops = &csic_notify_ops;
++
++	ep = fwnode_graph_get_endpoint_by_id(dev_fwnode(csic->dev), CSIC_MIPI,
++					     0, FWNODE_GRAPH_ENDPOINT_NEXT);
++	if (!ep)
++		return 0;	/* nothing on the first MIPI port */
++
++	ret = v4l2_fwnode_endpoint_parse(ep, &vep);
++	if (ret) {
++		dev_err(csic->dev, "bad endpoint on port %d\n", CSIC_MIPI);
++		goto out;
++	}
++
++	csic->lanes = vep.bus.mipi_csi2.num_data_lanes;
++	if (!csic->lanes || csic->lanes > CSIC_MAX_LANES) {
++		dev_err(csic->dev, "%u data lanes not supported\n",
++			csic->lanes);
++		ret = -EINVAL;
++		goto out;
++	}
++
++	asc = v4l2_async_nf_add_fwnode_remote(&csic->notifier, ep,
++					      struct v4l2_async_connection);
++	if (IS_ERR(asc))
++		ret = PTR_ERR(asc);
++
++out:
++	fwnode_handle_put(ep);
++	return ret;
++}
++
++static void csic_put_isp_clocks(void *data)
++{
++	struct csic *csic = data;
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(csic->isp_clks); i++) {
++		clk_put(csic->isp_clks[i]);
++		csic->isp_clks[i] = NULL;
++	}
++}
++
++/*
++ * Raw data passes through the ISP bridge, which runs on the ISP clocks.
++ * They belong to the ISP node, which the CSIC points to.
++ */
++static int csic_get_isp_clocks(struct csic *csic)
++{
++	static const char * const names[] = { "mod", "mclk" };
++	struct device_node *isp;
++	unsigned int i;
++	int ret = 0;
++
++	isp = of_parse_phandle(csic->dev->of_node, "allwinner,isp", 0);
++	if (!isp)
++		return 0;
++
++	for (i = 0; i < ARRAY_SIZE(names); i++) {
++		struct clk *clk = of_clk_get_by_name(isp, names[i]);
++
++		if (IS_ERR(clk)) {
++			ret = dev_err_probe(csic->dev, PTR_ERR(clk),
++					    "no ISP %s clock\n", names[i]);
++			break;
++		}
++		csic->isp_clks[i] = clk;
++	}
++
++	of_node_put(isp);
++	if (ret) {
++		csic_put_isp_clocks(csic);
++		return ret;
++	}
++
++	return devm_add_action_or_reset(csic->dev, csic_put_isp_clocks, csic);
++}
++
++/* Power */
++static int csic_runtime_suspend(struct device *dev)
++{
++	struct csic *csic = dev_get_drvdata(dev);
++	int i;
++
++	for (i = ARRAY_SIZE(csic->isp_clks) - 1; i >= 0; i--)
++		clk_disable_unprepare(csic->isp_clks[i]);
++	clk_bulk_disable_unprepare(csic->num_clks, csic->clks);
++	reset_control_assert(csic->reset);
++
++	return 0;
++}
++
++static int csic_runtime_resume(struct device *dev)
++{
++	struct csic *csic = dev_get_drvdata(dev);
++	int i, ret;
++
++	ret = reset_control_deassert(csic->reset);
++	if (ret)
++		return ret;
++
++	ret = clk_bulk_prepare_enable(csic->num_clks, csic->clks);
++	if (ret)
++		goto err_reset;
++
++	for (i = 0; i < ARRAY_SIZE(csic->isp_clks); i++) {
++		ret = clk_prepare_enable(csic->isp_clks[i]);
++		if (ret)
++			goto err_isp_clks;
++	}
++
++	/* vin.c waits this long before touching the blocks */
++	usleep_range(100, 120);
++
++	return 0;
++
++err_isp_clks:
++	while (i--)
++		clk_disable_unprepare(csic->isp_clks[i]);
++	clk_bulk_disable_unprepare(csic->num_clks, csic->clks);
++err_reset:
++	reset_control_assert(csic->reset);
++	return ret;
++}
++
++static const struct dev_pm_ops csic_pm_ops = {
++	RUNTIME_PM_OPS(csic_runtime_suspend, csic_runtime_resume, NULL)
++};
++
++static int csic_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct csic *csic;
++	int i, ret;
++
++	csic = devm_kzalloc(dev, sizeof(*csic), GFP_KERNEL);
++	if (!csic)
++		return -ENOMEM;
++
++	csic->dev = dev;
++	platform_set_drvdata(pdev, csic);
++	mutex_init(&csic->lock);
++	spin_lock_init(&csic->qlock);
++	INIT_LIST_HEAD(&csic->queued);
++
++	csic->regs = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(csic->regs))
++		return PTR_ERR(csic->regs);
++
++	csic->num_clks = devm_clk_bulk_get_all(dev, &csic->clks);
++	if (csic->num_clks < 0)
++		return dev_err_probe(dev, csic->num_clks, "no clocks\n");
++
++	for (i = 0; i < csic->num_clks; i++)
++		if (!strcmp(csic->clks[i].id, "mod"))
++			csic->mod_clk = csic->clks[i].clk;
++	if (!csic->mod_clk)
++		return dev_err_probe(dev, -EINVAL, "no module clock\n");
++
++	ret = csic_get_isp_clocks(csic);
++	if (ret)
++		return ret;
++
++	csic->reset = devm_reset_control_get_shared(dev, NULL);
++	if (IS_ERR(csic->reset))
++		return dev_err_probe(dev, PTR_ERR(csic->reset), "no reset\n");
++
++	/* Interrupt of DMA channel 0 */
++	csic->irq = platform_get_irq(pdev, 0);
++	if (csic->irq < 0)
++		return csic->irq;
++
++	ret = devm_request_irq(dev, csic->irq, csic_irq, 0, dev_name(dev),
++			       csic);
++	if (ret)
++		return dev_err_probe(dev, ret, "cannot request interrupt\n");
++
++	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(34));
++	if (ret)
++		return ret;
++
++	csic->fmt.pixelformat = V4L2_PIX_FMT_SRGGB10;
++	csic->fmt.width = 1920;
++	csic->fmt.height = 1080;
++	csic_fill_format(&csic->fmt, &csic->cfmt);
++
++	csic->mdev.dev = dev;
++	strscpy(csic->mdev.model, "Allwinner A733 CSIC",
++		sizeof(csic->mdev.model));
++	media_device_init(&csic->mdev);
++	csic->v4l2.mdev = &csic->mdev;
++
++	ret = v4l2_device_register(dev, &csic->v4l2);
++	if (ret)
++		goto err_media;
++
++	ret = csic_register_video(csic);
++	if (ret)
++		goto err_v4l2;
++
++	ret = csic_parse_dt(csic);
++	if (ret)
++		goto err_video;
++
++	ret = media_device_register(&csic->mdev);
++	if (ret)
++		goto err_notifier;
++
++	pm_runtime_enable(dev);
++
++	ret = v4l2_async_nf_register(&csic->notifier);
++	if (ret)
++		goto err_pm;
++
++	return 0;
++
++err_pm:
++	pm_runtime_disable(dev);
++	media_device_unregister(&csic->mdev);
++err_notifier:
++	v4l2_async_nf_cleanup(&csic->notifier);
++err_video:
++	vb2_video_unregister_device(&csic->vdev);
++	media_entity_cleanup(&csic->vdev.entity);
++err_v4l2:
++	v4l2_device_unregister(&csic->v4l2);
++err_media:
++	media_device_cleanup(&csic->mdev);
++	return ret;
++}
++
++static void csic_remove(struct platform_device *pdev)
++{
++	struct csic *csic = platform_get_drvdata(pdev);
++
++	v4l2_async_nf_unregister(&csic->notifier);
++	v4l2_async_nf_cleanup(&csic->notifier);
++	media_device_unregister(&csic->mdev);
++	vb2_video_unregister_device(&csic->vdev);
++	media_entity_cleanup(&csic->vdev.entity);
++	v4l2_device_unregister(&csic->v4l2);
++	media_device_cleanup(&csic->mdev);
++	pm_runtime_disable(&pdev->dev);
++	mutex_destroy(&csic->lock);
++}
++
++static const struct of_device_id csic_of_match[] = {
++	{ .compatible = "allwinner,sun60i-a733-csic" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, csic_of_match);
++
++static struct platform_driver csic_driver = {
++	.probe	= csic_probe,
++	.remove	= csic_remove,
++	.driver	= {
++		.name		= CSIC_NAME,
++		.of_match_table	= csic_of_match,
++		.pm		= pm_ptr(&csic_pm_ops),
++	},
++};
++module_platform_driver(csic_driver);
++
++MODULE_DESCRIPTION("Allwinner A733 CSIC raw capture driver");
++MODULE_LICENSE("GPL");
