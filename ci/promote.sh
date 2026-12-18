@@ -22,12 +22,9 @@ main_version=$(git show origin/main:VERSION | tr -d '[:space:]')
 dev_version=$(git show "$sha:VERSION" | tr -d '[:space:]')
 kernel=$(git show "$sha:kernel/version.json" | jq -r .version)
 
-# Nothing but VERSION, the nixpkgs lock or text differs: nothing to
-# release. The nightly nixpkgs bump alone does not make a release; it ships
-# with the next kernel or change of the tree.
-if git diff --quiet origin/main "$sha" -- . \
-  ':(exclude)VERSION' ':(exclude)flake.lock' ':(exclude)*.md' ':(exclude)docs/**'; then
-  echo "nothing to release in ${sha:0:7}: no change beyond nixpkgs or text" >&2
+# Nothing but VERSION differs: nothing to release.
+if git diff --quiet origin/main "$sha" -- . ':(exclude)VERSION'; then
+  echo "main already holds ${sha:0:7}" >&2
   exit 0
 fi
 
