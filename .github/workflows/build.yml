@@ -349,7 +349,7 @@ jobs:
         if: steps.results.outputs.verdict == 'cancelled'
         run: echo "Cancelled, a newer build of develop replaces this one, so no report."
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         if: steps.results.outputs.verdict != 'cancelled'
         continue-on-error: true
         with:
