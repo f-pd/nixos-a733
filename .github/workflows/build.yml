@@ -380,7 +380,7 @@ jobs:
             cat "$RUNNER_TEMP/results.md"
             echo
             if [ -z "$version" ]; then
-              echo "Every check passed, but main already holds these changes: nothing to release."
+              echo "Every check passed, but nothing beyond nixpkgs or text changed since the last release: nothing to release."
             else
               echo "Every check passed: released as **$version** on main. The release workflow publishes \`v$version\`."
             fi
