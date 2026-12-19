@@ -42,7 +42,11 @@ stdenv.mkDerivation {
   buildPhase = ''
     runHook preBuild
     make ARCH=arm64 defconfig
-    make ARCH=arm64 -j$NIX_BUILD_CORES ${lib.concatStringsSep " " dtbs}
+    # One target per make: given together, the tree with the DisplayPort
+    # overlay and the base tree it is built from race on the base tree.
+    ${lib.concatMapStrings (d: ''
+      make ARCH=arm64 -j$NIX_BUILD_CORES ${d}
+    '') dtbs}
     runHook postBuild
   '';
 
