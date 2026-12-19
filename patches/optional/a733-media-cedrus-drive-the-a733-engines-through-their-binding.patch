@@ -1,0 +1,323 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sat, 19 Dec 2026 14:43:43 +0000
+Subject: [PATCH] media: cedrus: Drive the A733 engines through their binding
+
+The A733 decoder and encoder are described by
+allwinner,sun60i-a733-video-engine.yaml, with the compatibles
+allwinner,sun60i-a733-video-decoder and allwinner,sun60i-a733-video-encoder
+and the clocks named after the CCU: "bus" is the register interface gate,
+"ahb" and "mbus" the master gates and "mclk" the DRAM clock. Match those
+compatibles and take the clock names from the variant.
+
+The decoder keeps what the previous A733 variant did: MPEG-2, H.264 and
+H.265 like the H6, the module clock at 624 MHz, the vendor's one operating
+point, and a pulse of bits 0 and 4 of the top block register at 0x804 each
+time the clocks come up, as the vendor driver does.
+
+Drop the probe-time readback of the encoder, which mapped CCU and system
+control registers by address. Bring back two fixes of the mainline driver
+that the rework had lost: the bound check of the H.264 reference index and
+the v4l2_fh_exit() on the error paths of a new context.
+---
+ drivers/staging/media/sunxi/cedrus/cedrus.c   | 112 ++++++++----------
+ drivers/staging/media/sunxi/cedrus/cedrus.h   |  29 +++++
+ .../media/sunxi/cedrus/cedrus_context.c       |   6 +-
+ .../media/sunxi/cedrus/cedrus_dec_h264.c      |   3 +
+ 4 files changed, 87 insertions(+), 63 deletions(-)
+
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus.c b/drivers/staging/media/sunxi/cedrus/cedrus.c
+index 25346bba9..82fcdb3cf 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus.c
+@@ -299,6 +299,16 @@ static int cedrus_resume(struct device *dev)
+ 		goto error_clock_mod;
+ 	}
+ 
++	if (cedrus_dev->top_reset_reg) {
++		u32 reg = cedrus_dev->top_reset_reg;
++		u32 val = cedrus_read(cedrus_dev, reg);
++
++		cedrus_write(cedrus_dev, reg, val | VE_RESET_GLOBAL_RESET |
++			     VE_RESET_MEM_SYNC_MASK);
++		cedrus_write(cedrus_dev, reg, val & ~(VE_RESET_GLOBAL_RESET |
++						      VE_RESET_MEM_SYNC_MASK));
++	}
++
+ 	if (cedrus_dev->top_reg_offset) {
+ 		u32 mode_reg = cedrus_dev->top_reg_offset + VE_MODE_REG;
+ 		u32 reset_reg = cedrus_dev->top_reg_offset + VE_RESET_REG;
+@@ -342,9 +352,29 @@ static const struct dev_pm_ops cedrus_pm_ops = {
+ 	.runtime_resume		= cedrus_resume,
+ };
+ 
++static const struct cedrus_clock_names cedrus_clock_names_common = {
++	.ahb		= "ahb",
++	.ram		= "ram",
++	.ahb_master	= "ahb-master",
++	.mbus_master	= "mbus-master",
++};
++
++/*
++ * The A733 binding names its clocks after the CCU: "bus" is the register
++ * interface gate, "ahb" and "mbus" are the master gates and "mclk" is the
++ * DRAM clock.
++ */
++static const struct cedrus_clock_names cedrus_clock_names_sun60i_a733 = {
++	.ahb		= "bus",
++	.ram		= "mclk",
++	.ahb_master	= "ahb",
++	.mbus_master	= "mbus",
++};
++
+ static int cedrus_resources_setup(struct cedrus_device *cedrus_dev,
+ 				  struct platform_device *platform_dev)
+ {
++	const struct cedrus_clock_names *clock_names;
+ 	const struct cedrus_variant *variant;
+ 	struct device *dev = cedrus_dev->dev;
+ 	int irq;
+@@ -359,6 +389,8 @@ static int cedrus_resources_setup(struct cedrus_device *cedrus_dev,
+ 	cedrus_dev->capabilities = variant->capabilities;
+ 	cedrus_dev->top_reg_offset = variant->top_reg_offset;
+ 	cedrus_dev->enc_addr_shift = variant->enc_addr_shift;
++	cedrus_dev->top_reset_reg = variant->top_reset_reg;
++	clock_names = variant->clock_names ?: &cedrus_clock_names_common;
+ 
+ 	/* Registers */
+ 
+@@ -370,7 +402,7 @@ static int cedrus_resources_setup(struct cedrus_device *cedrus_dev,
+ 
+ 	/* Clocks */
+ 
+-	cedrus_dev->clock_ahb = devm_clk_get(dev, "ahb");
++	cedrus_dev->clock_ahb = devm_clk_get(dev, clock_names->ahb);
+ 	if (IS_ERR(cedrus_dev->clock_ahb)) {
+ 		dev_err(dev, "failed to get ahb clock\n");
+ 		return PTR_ERR(cedrus_dev->clock_ahb);
+@@ -382,19 +414,19 @@ static int cedrus_resources_setup(struct cedrus_device *cedrus_dev,
+ 		return PTR_ERR(cedrus_dev->clock_mod);
+ 	}
+ 
+-	cedrus_dev->clock_ram = devm_clk_get(dev, "ram");
++	cedrus_dev->clock_ram = devm_clk_get(dev, clock_names->ram);
+ 	if (IS_ERR(cedrus_dev->clock_ram)) {
+ 		dev_err(dev, "failed to get ram clock\n");
+ 		return PTR_ERR(cedrus_dev->clock_ram);
+ 	}
+ 
+-	/* A733 encoder: AHB and MBUS master gates, absent on other SoCs */
+-	cedrus_dev->clock_ahb_master = devm_clk_get_optional(dev, "ahb-master");
++	/* AHB and MBUS master gates, only on the A733 */
++	cedrus_dev->clock_ahb_master = devm_clk_get_optional(dev, clock_names->ahb_master);
+ 	if (IS_ERR(cedrus_dev->clock_ahb_master))
+ 		return dev_err_probe(dev, PTR_ERR(cedrus_dev->clock_ahb_master),
+ 				     "failed to get ahb master gate\n");
+ 
+-	cedrus_dev->clock_mbus_master = devm_clk_get_optional(dev, "mbus-master");
++	cedrus_dev->clock_mbus_master = devm_clk_get_optional(dev, clock_names->mbus_master);
+ 	if (IS_ERR(cedrus_dev->clock_mbus_master))
+ 		return dev_err_probe(dev, PTR_ERR(cedrus_dev->clock_mbus_master),
+ 				     "failed to get mbus master gate\n");
+@@ -465,55 +497,6 @@ static void cedrus_resources_cleanup(struct cedrus_device *cedrus_dev)
+ 	of_reserved_mem_device_release(dev);
+ }
+ 
+-/*
+- * A733 encoder bring-up only (step (a), A733_VE_H264_ENCODER_PLAN.md): read
+- * the power-domain status, the ENC_TOP and version registers and the two
+- * system-control bits the vendor driver clears, with the device resumed.
+- * Drop before upstream.
+- */
+-#define A733_CCU_VE_ENC_CFG_REG		0x02003b14	/* CCU + 0x1b14 */
+-#define A733_SYS_CTRL_BASE		0x03000000
+-
+-static void cedrus_a733_enc_readback(struct cedrus_device *cedrus_dev)
+-{
+-	struct device *dev = cedrus_dev->dev;
+-	u32 top = cedrus_dev->top_reg_offset;
+-	void __iomem *cfg, *sys;
+-	int ret;
+-
+-	if (!of_device_is_compatible(dev->of_node,
+-				     "allwinner,sun60i-a733-video-engine-enc"))
+-		return;
+-
+-	ret = pm_runtime_resume_and_get(dev);
+-	if (ret) {
+-		dev_err(dev, "readback: resume failed: %d\n", ret);
+-		return;
+-	}
+-
+-	dev_info(dev, "readback: mod %lu Hz, top+0x0 %08x top+0x4 %08x +0x8e4 %08x +0x8f0 %08x\n",
+-		 clk_get_rate(cedrus_dev->clock_mod),
+-		 cedrus_read(cedrus_dev, top + VE_MODE_REG),
+-		 cedrus_read(cedrus_dev, top + VE_RESET_REG),
+-		 cedrus_read(cedrus_dev, 0x8e4),
+-		 cedrus_read(cedrus_dev, 0x8f0));
+-
+-	cfg = ioremap(A733_CCU_VE_ENC_CFG_REG, 4);
+-	sys = ioremap(A733_SYS_CTRL_BASE, 8);
+-	if (cfg && sys) {
+-		u32 pd = readl(cfg);
+-
+-		dev_info(dev, "readback: CCU 0x1b14 %08x (PD status %u), sys 0x0 %08x 0x4 %08x\n",
+-			 pd, (pd >> 16) & 0x3, readl(sys), readl(sys + 4));
+-	}
+-	if (sys)
+-		iounmap(sys);
+-	if (cfg)
+-		iounmap(cfg);
+-
+-	pm_runtime_put(dev);
+-}
+-
+ static int cedrus_probe(struct platform_device *platform_dev)
+ {
+ 	struct cedrus_device *cedrus_dev;
+@@ -545,8 +528,6 @@ static int cedrus_probe(struct platform_device *platform_dev)
+ 	if (ret)
+ 		goto error_dec;
+ 
+-	cedrus_a733_enc_readback(cedrus_dev);
+-
+ 	return 0;
+ 
+ error_dec:
+@@ -672,14 +653,20 @@ static const struct cedrus_variant cedrus_variant_sun55i_a523 = {
+ 	.clock_mod_rate	= 400000000,
+ };
+ 
++/*
++ * The decoder of the A733 programs like the H6's for MPEG-2, H.264 and
++ * H.265, as the A523's does. The vendor driver pulses the reset bits of
++ * its top block each time it turns the clocks on. 624 MHz is the vendor's
++ * one operating point.
++ */
+ static const struct cedrus_variant cedrus_variant_sun60i_a733_dec = {
+ 	.capabilities	= CEDRUS_CAPABILITY_UNTILED |
+ 			  CEDRUS_CAPABILITY_MPEG2_DEC |
+ 			  CEDRUS_CAPABILITY_H264_DEC |
+-			  CEDRUS_CAPABILITY_H265_DEC |
+-			  CEDRUS_CAPABILITY_H265_10_DEC |
+-			  CEDRUS_CAPABILITY_VP8_DEC,
+-	.clock_mod_rate	= 400000000,
++			  CEDRUS_CAPABILITY_H265_DEC,
++	.clock_mod_rate	= 624000000,
++	.top_reset_reg	= 0x804,
++	.clock_names	= &cedrus_clock_names_sun60i_a733,
+ };
+ 
+ static const struct cedrus_variant cedrus_variant_sun60i_a733_enc = {
+@@ -695,6 +682,7 @@ static const struct cedrus_variant cedrus_variant_sun60i_a733_enc = {
+ 	 * libcedarc register image on the A7A (Radxa r6, 2026-11-14).
+ 	 */
+ 	.enc_addr_shift	= 8,
++	.clock_names	= &cedrus_clock_names_sun60i_a733,
+ };
+ 
+ static const struct of_device_id cedrus_of_match[] = {
+@@ -747,11 +735,11 @@ static const struct of_device_id cedrus_of_match[] = {
+ 		.data		= &cedrus_variant_sun55i_a523,
+ 	},
+ 	{
+-		.compatible	= "allwinner,sun60i-a733-video-engine",
++		.compatible	= "allwinner,sun60i-a733-video-decoder",
+ 		.data		= &cedrus_variant_sun60i_a733_dec,
+ 	},
+ 	{
+-		.compatible	= "allwinner,sun60i-a733-video-engine-enc",
++		.compatible	= "allwinner,sun60i-a733-video-encoder",
+ 		.data		= &cedrus_variant_sun60i_a733_enc,
+ 	},
+ 	{ /* sentinel */ }
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus.h b/drivers/staging/media/sunxi/cedrus/cedrus.h
+index 14121ce40..1c7b96bcb 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus.h
++++ b/drivers/staging/media/sunxi/cedrus/cedrus.h
+@@ -67,11 +67,39 @@ bool cedrus_a733_quirk(struct cedrus_device *dev, unsigned int quirk);
+ 
+ struct cedrus_device;
+ 
++/**
++ * struct cedrus_clock_names - clock names of a binding
++ * @ahb: bus gate of the register interface
++ * @ram: DRAM clock
++ * @ahb_master: AHB master gate, optional
++ * @mbus_master: MBUS master gate, optional
++ *
++ * The module clock is always called "mod".
++ */
++struct cedrus_clock_names {
++	const char	*ahb;
++	const char	*ram;
++	const char	*ahb_master;
++	const char	*mbus_master;
++};
++
++/**
++ * struct cedrus_variant - what sets one generation of the engine apart
++ * @capabilities: CEDRUS_CAPABILITY_* flags
++ * @clock_mod_rate: rate of the module clock
++ * @top_reg_offset: offset of the encoder's top block, 0 for none
++ * @enc_addr_shift: shift of the encoder's output buffer addresses
++ * @top_reset_reg: register whose bits 0 and 4 are pulsed each time the
++ *	clocks come up, 0 for none (the encoder top block's is always pulsed)
++ * @clock_names: clock names of the binding, NULL for the common ones
++ */
+ struct cedrus_variant {
+ 	unsigned int	capabilities;
+ 	unsigned int	clock_mod_rate;
+ 	unsigned int	top_reg_offset;
+ 	unsigned int	enc_addr_shift;
++	unsigned int	top_reset_reg;
++	const struct cedrus_clock_names *clock_names;
+ };
+ 
+ struct cedrus_format {
+@@ -105,6 +133,7 @@ struct cedrus_device {
+ 	unsigned int		capabilities;
+ 	unsigned int		top_reg_offset;
+ 	unsigned int		enc_addr_shift;
++	unsigned int		top_reset_reg;
+ 
+ 	struct delayed_work	watchdog_work;
+ };
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_context.c b/drivers/staging/media/sunxi/cedrus/cedrus_context.c
+index 9e49248a6..74f7a9bc9 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_context.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_context.c
+@@ -745,7 +745,8 @@ int cedrus_context_setup(struct cedrus_proc *proc, struct cedrus_context *ctx,
+ 					cedrus_context_queue_init);
+ 	if (IS_ERR(fh->m2m_ctx)) {
+ 		v4l2_err(v4l2_dev, "failed to initialize V4L2 M2M context\n");
+-		return PTR_ERR(fh->m2m_ctx);
++		ret = PTR_ERR(fh->m2m_ctx);
++		goto error_v4l2_fh;
+ 	}
+ 
+ 	/* Ctrls */
+@@ -772,6 +773,9 @@ int cedrus_context_setup(struct cedrus_proc *proc, struct cedrus_context *ctx,
+ error_v4l2_m2m:
+ 	v4l2_m2m_ctx_release(fh->m2m_ctx);
+ 
++error_v4l2_fh:
++	v4l2_fh_exit(fh);
++
+ 	return ret;
+ }
+ 
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_dec_h264.c b/drivers/staging/media/sunxi/cedrus/cedrus_dec_h264.c
+index d8ab9a351..8f05285a9 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_dec_h264.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_dec_h264.c
+@@ -397,6 +397,9 @@ static void _cedrus_write_ref_list(struct cedrus_context *ctx,
+ 		u8 dpb_idx;
+ 
+ 		dpb_idx = ref_list[i].index;
++		if (dpb_idx >= V4L2_H264_NUM_DPB_ENTRIES)
++			continue;
++
+ 		dpb = &decode->dpb[dpb_idx];
+ 
+ 		if (!(dpb->flags & V4L2_H264_DPB_ENTRY_FLAG_ACTIVE))
