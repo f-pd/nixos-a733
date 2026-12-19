@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tim Michals <tcmichals@gmail.com>
+Date: Sat, 5 Dec 2026 16:33:26 -0600
+Subject: [PATCH] media: cedrus: fix NULL dereference in
+ cedrus_enc_h265_buffer_setup
+
+cedrus_context_buffer_init() invokes engine->ops->buffer_setup() during
+VIDIOC_REQBUFS before ctx->engine_ctx is allocated on STREAMON. Derive
+width_aligned/height_aligned from cedrus_ctx->v4l2.format_picture.fmt.pix
+matching cedrus_enc_h264_buffer_setup() instead of dereferencing
+cedrus_ctx->engine_ctx.
+---
+ drivers/staging/media/sunxi/cedrus/cedrus_enc_h265.c | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_enc_h265.c b/drivers/staging/media/sunxi/cedrus/cedrus_enc_h265.c
+index 7460ce875..773b5999d 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_enc_h265.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_enc_h265.c
+@@ -411,10 +411,11 @@ static int cedrus_enc_h265_buffer_setup(struct cedrus_context *cedrus_ctx,
+ 					struct cedrus_buffer *cedrus_buffer)
+ {
+ 	struct device *dev = cedrus_ctx->proc->dev->dev;
+-	struct cedrus_enc_h265_context *h265_ctx = cedrus_ctx->engine_ctx;
+ 	struct cedrus_enc_h265_buffer *h265_buf = cedrus_buffer->engine_buffer;
+-	unsigned int width_aligned = h265_ctx->width_mbs * 16;
+-	unsigned int height_aligned = h265_ctx->height_mbs * 16;
++	struct v4l2_pix_format *pix_format =
++		&cedrus_ctx->v4l2.format_picture.fmt.pix;
++	unsigned int width_aligned = ALIGN(pix_format->width, 16);
++	unsigned int height_aligned = ALIGN(pix_format->height, 16);
+ 
+ 	h265_buf->rec_luma_size =
+ 		ALIGN(width_aligned * height_aligned + SZ_8K, SZ_4K);
