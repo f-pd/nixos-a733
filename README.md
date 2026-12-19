@@ -30,7 +30,7 @@ modules below from its own flake and builds its own image.
 [![build](https://img.shields.io/github/actions/workflow/status/f-pd/nixos-a733/build.yml?branch=develop&label=develop%20build)](https://github.com/f-pd/nixos-a733/actions/workflows/build.yml)
 
 <!-- versions:start -->
-nixos-a733 **7.3.9-r7**. These tables are written by `ci/readme-versions.py`
+nixos-a733 **7.3.9-r8**. These tables are written by `ci/readme-versions.py`
 from the files that pin each component, so they always match the branch they
 are on: on `main` the latest release, on
 [`develop`](https://github.com/f-pd/nixos-a733/blob/develop/README.md#builds) what the
@@ -172,11 +172,11 @@ Ready SD images are on the
 <!-- download:start -->
 ```
 # mainline
-sha256sum -c nixos-a733-v7.3.9-r7.img.zst.sha256
-zstd -dc nixos-a733-v7.3.9-r7.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-v7.3.9-r8.img.zst.sha256
+zstd -dc nixos-a733-v7.3.9-r8.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 # or vendor
-sha256sum -c nixos-a733-vendor-v7.3.9-r7.img.zst.sha256
-zstd -dc nixos-a733-vendor-v7.3.9-r7.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-vendor-v7.3.9-r8.img.zst.sha256
+zstd -dc nixos-a733-vendor-v7.3.9-r8.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 <!-- download:end -->
 
