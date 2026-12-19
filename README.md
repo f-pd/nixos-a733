@@ -30,7 +30,7 @@ modules below from its own flake and builds its own image.
 [![build](https://img.shields.io/github/actions/workflow/status/f-pd/nixos-a733/build.yml?branch=develop&label=develop%20build)](https://github.com/f-pd/nixos-a733/actions/workflows/build.yml)
 
 <!-- versions:start -->
-nixos-a733 **7.3.9-r7**. These tables are written by `ci/readme-versions.py`
+nixos-a733 **7.3.9-r8**. These tables are written by `ci/readme-versions.py`
 from the files that pin each component, so they always match the branch they
 are on: on `main` the latest release, on
 [`develop`](https://github.com/f-pd/nixos-a733/blob/develop/README.md#builds) what the
@@ -44,7 +44,7 @@ Runs on the Orange Pi Zero 3W. Published under Releases.
 |-----------|---------|--------|
 | NixOS (nixpkgs) | `nixos-26.11` of 2026-12-17 | [`d33083e`](https://github.com/NixOS/nixpkgs/commit/d33083e70a19ddc785e800fe616d5458c4651efb) |
 | Linux, latest stable | [7.3.9](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.9) | kernel.org, `kernel/version.json`, moved nightly by `kernel-bump` |
-| A733 patches | 244 base, 144 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
+| A733 patches | 244 base, 157 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
 | TF-A | [`3d425f4`](https://github.com/TrustedFirmware-A/trusted-firmware-a/commit/3d425f4f459820a44d24b23464dbc09d6baab7bb) + 18 patches | [`TrustedFirmware-A/trusted-firmware-a`](https://github.com/TrustedFirmware-A/trusted-firmware-a/tree/master) `master` |
 | U-Boot | [`d79733d`](https://github.com/radxa/u-boot/commit/d79733d67cc54120a7897f7dba9cb84611acfb4c) + 11 patches | [`radxa/u-boot`](https://github.com/radxa/u-boot/tree/u-boot-dlan17) `u-boot-dlan17` |
 | Wi-Fi/BT driver (AIC8800D80) | RFC v3 @ [`c4a462f`](https://github.com/tcmichals/cubie-a5e/commit/c4a462f440769905c49ee48abb241afec39bbf7a) + 4 patches | [`tcmichals/cubie-a5e`](https://github.com/tcmichals/cubie-a5e/tree/c4a462f440769905c49ee48abb241afec39bbf7a/aic8800-rfcv3) `aic8800-rfcv3` |
@@ -152,7 +152,7 @@ public key:  nixos-a733.cachix.org-1:rMgMVYYwVjmvg4b8FX59uavFlLCqP0YuR6O8NXgqcWY
 |----------|------|------|
 | `ci` | every push and pull request | evaluates the flake, checks formatting, runs the DRAM library against the reference scripts; builds no derivation |
 | `build` | push to `main` or `develop` touching the build, or by hand | builds the vendor image (kept as an artifact), the mainline firmware (layout checked; the SPL without the DRAM PHY firmware kept as an artifact) and the mainline kernel and image, runs `dtbs_check` on the board's device tree and boots NixOS on the kernel in QEMU, on native ARM runners, pushing to Cachix except what holds firmware without a redistribution grant. On `develop` it ends with one release candidate issue that mentions the owner (one email per build: patches, `dtbs_check`, checks, verdict; none for a build cancelled by a newer push) and, when every job passed, releases the commit it built to `main` with no human step (`ci/promote.sh`) |
-| `release` | push to `main`, started by `build` after an automatic release, or by hand on `develop` | on `main`, publishes the version in `VERSION` (`<kernel>-r<n>`, written by `ci/promote.sh`: the mainline kernel and the number of the release on it, back to `r1` with every new kernel) as a GitHub Release, tag `v<VERSION>`, with the mainline and vendor SD images and their checksums, and skips versions already released; on `develop`, publishes a pre-release `v<kernel>-dev.<run>` to try on the board, never marked as latest |
+| `release` | push to `main`, started by `build` after an automatic release, or by hand on `develop` | on `main`, publishes the version in `VERSION` (`<kernel>-r<n>`, written by `ci/promote.sh`: the mainline kernel and the number of the release on it, back to `r1` with every new kernel) as a GitHub Release, tag `v<VERSION>`, with the mainline and vendor SD images and their checksums, and skips versions already released; its notes give the kernel of each image and what nixpkgs moved since the previous release: the packages of the system that changed version and the CVEs that nixpkgs commits name for them (`ci/nixpkgs-changes.sh`); on `develop`, publishes a pre-release `v<kernel>-dev.<run>` to try on the board, never marked as latest |
 | `readme` | push to `main` or `develop` | rewrites the version tables and the download commands of this README from the files that pin them (`ci/readme-versions.py`) and commits the result when it changed; `kernel-bump` and `ci/promote.sh` do the same in their own commits |
 | `kernel-bump` | nightly and by hand | pins the newest kernel.org release on which the base patches apply (latest stable first, then the newest release of the series pinned now) on `develop`, opens an issue for releases they do not apply on, and starts `build` unless a build already covers the pin |
 
@@ -172,11 +172,11 @@ Ready SD images are on the
 <!-- download:start -->
 ```
 # mainline
-sha256sum -c nixos-a733-v7.3.9-r7.img.zst.sha256
-zstd -dc nixos-a733-v7.3.9-r7.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-v7.3.9-r8.img.zst.sha256
+zstd -dc nixos-a733-v7.3.9-r8.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 # or vendor
-sha256sum -c nixos-a733-vendor-v7.3.9-r7.img.zst.sha256
-zstd -dc nixos-a733-vendor-v7.3.9-r7.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-vendor-v7.3.9-r8.img.zst.sha256
+zstd -dc nixos-a733-vendor-v7.3.9-r8.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 <!-- download:end -->
 

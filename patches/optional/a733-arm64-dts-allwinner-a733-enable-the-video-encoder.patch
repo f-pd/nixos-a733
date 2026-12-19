@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sat, 19 Dec 2026 14:43:43 +0000
+Subject: [PATCH] arm64: dts: allwinner: a733: Enable the video encoder
+
+Cedrus drives it now, for H.264 and H.265. Its module clock takes VE1PLL
+as parent, the one the vendor gives the encoder, while the decoder keeps
+VE0PLL.
+---
+ arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index ccd44bfd7..b40de899c 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -462,9 +462,10 @@ ve_enc: video-codec@1c10000 {
+ 				 <&ccu CLK_MBUS_VE_ENC0>, <&ccu CLK_VE_ENC0>;
+ 			clock-names = "bus", "ahb", "mbus", "mclk", "mod";
+ 			resets = <&ccu RST_BUS_VE_ENC0>;
++			assigned-clocks = <&ccu CLK_VE_ENC0>;
++			assigned-clock-parents = <&ccu CLK_PLL_VE1>;
+ 			power-domains = <&pck600 PD_VE_ENC>;
+ 			iommus = <&iommu0 3>;
+-			status = "disabled";
+ 		};
+ 
+ 		pio: pinctrl@2000000 {

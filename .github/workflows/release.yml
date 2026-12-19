@@ -131,11 +131,28 @@ jobs:
           cp image/sd-image/*.img.zst "nixos-a733-$TAG.img.zst"
           sha256sum "nixos-a733-$TAG.img.zst" > "nixos-a733-$TAG.img.zst.sha256"
 
+      # The packages and security fixes nixpkgs brought since the last
+      # release, for the notes. The release is not created yet, so the
+      # latest one is the previous release.
+      - name: What moved in nixpkgs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prev=$(gh release list --exclude-pre-releases --exclude-drafts --limit 1 --json tagName -q '.[0].tagName')
+          ci/nixpkgs-changes.sh "$prev" > nixpkgs.md || echo "nixpkgs: no report (ci/nixpkgs-changes.sh failed)." > nixpkgs.md
+          cat nixpkgs.md
+
       - uses: actions/upload-artifact@v7
         with:
           name: mainline-image
           path: nixos-a733-*.img.zst*
           compression-level: 0
+          retention-days: 1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: nixpkgs.md
           retention-days: 1
 
   # gh creates the tag on this commit together with the release.
@@ -148,8 +165,14 @@ jobs:
 
       - uses: actions/download-artifact@v7
         with:
+          pattern: "*-image"
           path: release-assets
           merge-multiple: true
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes
 
       - name: Publish release
         env:
@@ -166,6 +189,10 @@ jobs:
             echo "|---|---|"
             echo "| \`nixos-a733-$TAG.img.zst\` (mainline) | Linux $(jq -r .version kernel/version.json) |"
             echo "| \`nixos-a733-vendor-$TAG.img.zst\` (vendor) | manufacturer Linux $(jq -r .kernel.version vendor/sources.json) |"
+            if [ -f release-notes/nixpkgs.md ]; then
+              echo
+              cat release-notes/nixpkgs.md
+            fi
           } > notes.md
           ls -l release-assets
           gh release create "$TAG" \

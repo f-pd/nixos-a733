@@ -23,6 +23,18 @@ MPEG-2, H.264 and H.265 slices; then a clip through GStreamer's
 `v4l2slh264dec` or FFmpeg's `-hwaccel v4l2request`. A timeout ("frame
 processing timed out") means the register layout differs from the H6's.
 
+For video encode: `v4l2-ctl --list-devices` shows the encoder as
+`cedrus-enc`. Make a raw NV12 clip once (for instance
+`ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -frames:v 60
+-pix_fmt nv12 -f rawvideo /tmp/in.nv12`), then
+`v4l2-ctl -d /dev/videoN --set-fmt-video-out=width=1280,height=720,pixelformat=NV12
+--set-fmt-video=pixelformat=H264 --stream-out-mmap --stream-mmap
+--stream-from=/tmp/in.nv12 --stream-to=/tmp/out.h264` (`pixelformat=HEVC`
+for H.265) and play `out.h264` back. A timeout means the engine never
+finished: `modprobe sunxi-cedrus dump_coded=1` prints the bitstream
+addresses and the first bytes of each frame. Then 1920x1080 and GStreamer's
+`v4l2h264enc`.
+
 For the camera, with an IMX219 module on the connector: `media-ctl -p`
 shows the sensor (`imx219 <bus>-0010`) linked to `sun60i-csic`. Set the
 sensor and the video node to the same mode and take frames:
@@ -46,8 +58,8 @@ SCO over HCI as usual.
 | Audio (HDMI, I2S0 on the header, I2S1 to Bluetooth) | written, builds: board patch `add-the-sound-cards`. Cards `HDMI` (I2S3; `DisplayPort` instead with `hardware.a733.display = "usb-c"`), `Bluetooth` (I2S1 to the module's PCM pins); I2S0 gets its header pins only, for an overlay with the attached codec. HDMI audio is stereo: more channels need I2S3's other three data lines mapped | stack patches 0150-0154 and DisplayPort audio (Cubie A7S), vendor device tree |
 | Fan (PD5, PWM0 channel 5) | written, builds: board patch `add-the-fan`, active trips at 55 and 70 °C | vendor device tree |
 | microSD UHS (1.8 V signalling) | written, builds: board patch `enable-uhs-on-the-microsd-card`, SDR50 and SDR104 at up to 150 MHz | stack series a733-a7s-sd-uhs, vendor device tree |
-| Video decode | written, builds: optional patches `a733-media-cedrus-add-the-a733-video-decoder` and `a733-arm64-dts-allwinner-a733-enable-the-video-decoder`. Cedrus (stateless V4L2) with MPEG-2, H.264 and H.265 8-bit, as for the A523; VP9, AVS2 and 10-bit H.265 not yet | Armbian's A523 Cedrus variant, vendor kernel `cedar_ve` (clocks, top block reset) |
-| Video encode | not started: the vendor kernel only passes the registers to its closed `libvencoder`, so there is no open code that programs this encoder; Cedrus' H.264 encoder (Armbian, H616) is for the older engine | stack series a733-ve-base (nodes only) |
+| Video decode | written, builds: the Cedrus series (optional patches `a733-*cedrus*`, see video encode) and `a733-arm64-dts-allwinner-a733-enable-the-video-decoder`. Stateless V4L2 with MPEG-2, H.264 and H.265 8-bit, as for the A523; VP9, AVS2 and 10-bit H.265 not yet | Armbian's A523 Cedrus variant, vendor kernel `cedar_ve` (clocks, top block reset) |
+| Video encode | written, builds: optional patches `a733-wip-media-cedrus-a733-ve-encoder-...` to `a733-media-cedrus-fix-a733-h-264-subpix-...` (forked unchanged), `a733-media-cedrus-drive-the-a733-engines-through-their-binding` and `a733-arm64-dts-allwinner-a733-enable-the-video-encoder`. Stateful V4L2 encoder (`cedrus-enc`), NV12 in, H.264 (Baseline, Main, High, CAVLC and CABAC, P frames) and H.265 Main out, fixed QP or frame-level CBR/VBR; its authors run it on a Cubie A7A without the IOMMU, here it sits behind IOMMU 0. JPEG, B frames and the encoder's own rate control registers not yet | Bootlin's Cedrus H.264 encoder (V3s) as ported to the A733 in tcmichals/linux-cubie, register values from dumps of the vendor library; replaces our own A733 decoder patch, the rework covers both engines |
 | Camera (MIPI CSI) | written, builds: optional patches `a733-media-sunxi-add-a-raw-capture-driver-for-the-a733-csic`, `a733-dt-bindings-media-...-add-the-inputs-and-the-isp` and `a733-arm64-dts-allwinner-a733-add-the-camera-inputs`, board patch `add-the-imx219-camera`. Raw Bayer capture (8, 10, 12 bit) from MIPI port 0 through parser 0 and DMA 0, IMX219 on its mainline driver; the ISP is not used (the vendor's needs the closed `libAWIspApi`), colour comes from libcamera's software ISP, which still has to learn the driver name. Ports 1 and 2, the other DMA channels and the ISP not yet | vendor kernel `vin` (GPL): `combo_csi`, `parser`, `dma140`, `top` registers and start order; vendor device tree for the connector |
 
 ## DSU frequency scaling: test on the board

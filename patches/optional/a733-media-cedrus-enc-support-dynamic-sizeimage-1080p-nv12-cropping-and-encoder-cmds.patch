@@ -1,0 +1,280 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tim Michals <tcmichals@gmail.com>
+Date: Sun, 15 Nov 2026 09:29:49 -0600
+Subject: [PATCH] media: cedrus: enc: support dynamic sizeimage, 1080p NV12
+ cropping, and encoder cmds
+
+---
+ .../media/sunxi/cedrus/cedrus_context.c       | 54 +++++++++++++++++-
+ .../staging/media/sunxi/cedrus/cedrus_enc.c   |  9 ++-
+ .../media/sunxi/cedrus/cedrus_enc_h264.c      | 14 ++---
+ .../staging/media/sunxi/cedrus/cedrus_proc.c  | 56 ++++++++++++++++++-
+ 4 files changed, 120 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_context.c b/drivers/staging/media/sunxi/cedrus/cedrus_context.c
+index b117c3f9d..9e49248a6 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_context.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_context.c
+@@ -12,6 +12,7 @@
+ #include <linux/videodev2.h>
+ #include <media/v4l2-ctrls.h>
+ #include <media/v4l2-device.h>
++#include <media/v4l2-event.h>
+ #include <media/v4l2-fh.h>
+ #include <media/v4l2-mem2mem.h>
+ #include <media/videobuf2-v4l2.h>
+@@ -213,12 +214,34 @@ int cedrus_context_selection_picture_reset(struct cedrus_context *ctx)
+ 
+ /* Job */
+ 
++static const struct v4l2_event cedrus_context_eos_event = {
++	.type = V4L2_EVENT_EOS,
++};
++
+ void cedrus_context_job_finish(struct cedrus_context *ctx, int state)
+ {
+ 	struct cedrus_proc *proc = ctx->proc;
+ 	struct v4l2_m2m_dev *m2m_dev = proc->dev->v4l2.m2m_dev;
+ 	struct v4l2_m2m_ctx *m2m_ctx = ctx->v4l2.fh.m2m_ctx;
+ 
++	if (proc->role == CEDRUS_ROLE_ENCODER) {
++		struct vb2_v4l2_buffer *src_buf =
++			v4l2_m2m_next_src_buf(m2m_ctx);
++		struct vb2_v4l2_buffer *dst_buf =
++			v4l2_m2m_next_dst_buf(m2m_ctx);
++
++		if (src_buf && dst_buf) {
++			dst_buf->flags &= ~V4L2_BUF_FLAG_LAST;
++			if (v4l2_m2m_is_last_draining_src_buf(m2m_ctx,
++							      src_buf)) {
++				dst_buf->flags |= V4L2_BUF_FLAG_LAST;
++				v4l2_event_queue_fh(&ctx->v4l2.fh,
++						    &cedrus_context_eos_event);
++				v4l2_m2m_mark_stopped(m2m_ctx);
++			}
++		}
++	}
++
+ 	cedrus_engine_job_finish(ctx, state);
+ 	memset(&ctx->job, 0, sizeof(ctx->job));
+ 
+@@ -496,9 +519,26 @@ static int cedrus_context_buffer_prepare(struct vb2_buffer *vb2_buffer)
+ static void cedrus_context_buffer_queue(struct vb2_buffer *vb2_buffer)
+ {
+ 	struct cedrus_context *ctx = vb2_get_drv_priv(vb2_buffer->vb2_queue);
++	struct v4l2_m2m_ctx *m2m_ctx = ctx->v4l2.fh.m2m_ctx;
+ 	struct vb2_v4l2_buffer *v4l2_buffer = to_vb2_v4l2_buffer(vb2_buffer);
+ 
+-	v4l2_m2m_buf_queue(ctx->v4l2.fh.m2m_ctx, v4l2_buffer);
++	if (ctx->proc->role == CEDRUS_ROLE_ENCODER &&
++	    V4L2_TYPE_IS_CAPTURE(vb2_buffer->vb2_queue->type) &&
++	    vb2_is_streaming(vb2_buffer->vb2_queue) &&
++	    v4l2_m2m_dst_buf_is_last(m2m_ctx)) {
++		unsigned int i;
++
++		for (i = 0; i < vb2_buffer->num_planes; i++)
++			vb2_set_plane_payload(vb2_buffer, i, 0);
++
++		v4l2_buffer->field = V4L2_FIELD_NONE;
++
++		v4l2_m2m_last_buffer_done(m2m_ctx, v4l2_buffer);
++		v4l2_event_queue_fh(&ctx->v4l2.fh, &cedrus_context_eos_event);
++		return;
++	}
++
++	v4l2_m2m_buf_queue(m2m_ctx, v4l2_buffer);
+ }
+ 
+ static int cedrus_context_buffer_validate(struct vb2_buffer *vb2_buffer)
+@@ -531,6 +571,10 @@ static int cedrus_context_start_streaming(struct vb2_queue *queue,
+ 	if (WARN_ON(!engine))
+ 		return -ENODEV;
+ 
++	if (ctx->proc->role == CEDRUS_ROLE_ENCODER)
++		v4l2_m2m_update_start_streaming_state(ctx->v4l2.fh.m2m_ctx,
++						      queue);
++
+ 	/* Only start the engine from the coded queue. */
+ 	if (format_type != CEDRUS_FORMAT_TYPE_CODED)
+ 		return 0;
+@@ -593,6 +637,12 @@ static void cedrus_context_stop_streaming(struct vb2_queue *queue)
+ 	if (WARN_ON(!engine))
+ 		return;
+ 
++	cedrus_context_queue_cleanup(queue, true);
++
++	if (ctx->proc->role == CEDRUS_ROLE_ENCODER)
++		v4l2_m2m_update_stop_streaming_state(ctx->v4l2.fh.m2m_ctx,
++						     queue);
++
+ 	/* Only stop the engine from the coded queue. */
+ 	if (format_type != CEDRUS_FORMAT_TYPE_CODED)
+ 		return;
+@@ -609,8 +659,6 @@ static void cedrus_context_stop_streaming(struct vb2_queue *queue)
+ 		ctx->engine_ctx = NULL;
+ 	}
+ 
+-	cedrus_context_queue_cleanup(queue, true);
+-
+ 	pm_runtime_put(dev);
+ }
+ 
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_enc.c b/drivers/staging/media/sunxi/cedrus/cedrus_enc.c
+index ed6aa028a..989634a29 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_enc.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_enc.c
+@@ -33,6 +33,7 @@ int cedrus_enc_format_coded_prepare(struct cedrus_context *ctx,
+ 	struct v4l2_pix_format *pix_format = &format->fmt.pix;
+ 	struct v4l2_pix_format *pix_format_picture =
+ 		&ctx->v4l2.format_picture.fmt.pix;
++	u32 min_size;
+ 
+ 	/* Coded format dimensions are copied from picture format. */
+ 	pix_format->width = pix_format_picture->width;
+@@ -41,8 +42,10 @@ int cedrus_enc_format_coded_prepare(struct cedrus_context *ctx,
+ 	/* Zero bytes per line for encoded source. */
+ 	pix_format->bytesperline = 0;
+ 
+-	/* Choose some minimum size since this can't be 0 */
+-	pix_format->sizeimage = max_t(u32, SZ_1K, pix_format->sizeimage);
++	/* Default coded buffer size proportional to the picture resolution. */
++	min_size = ALIGN(pix_format->width * pix_format->height / 2, PAGE_SIZE);
++	min_size = clamp_t(u32, min_size, SZ_64K, SZ_4M);
++	pix_format->sizeimage = max_t(u32, min_size, pix_format->sizeimage);
+ 
+ 	pix_format->field = V4L2_FIELD_NONE;
+ 
+@@ -273,6 +276,8 @@ static int cedrus_enc_format_propagate(struct cedrus_context *ctx,
+ 	if (ret)
+ 		return ret;
+ 
++	ctx->v4l2.format_coded.fmt.pix.sizeimage = 0;
++
+ 	return cedrus_proc_format_coded_prepare(ctx, &ctx->v4l2.format_coded);
+ }
+ 
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c b/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c
+index 65c685929..c990ddcfb 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c
+@@ -782,10 +782,10 @@ static void cedrus_enc_h264_job_configure_sps(struct cedrus_context *cedrus_ctx)
+ 	struct cedrus_device *dev = cedrus_ctx->proc->dev;
+ 	struct cedrus_enc_h264_job *job = cedrus_ctx->engine_job;
+ 	struct cedrus_enc_h264_context *h264_ctx = cedrus_ctx->engine_ctx;
+-	struct v4l2_pix_format *pix_format =
+-		&cedrus_ctx->v4l2.format_picture.fmt.pix;
+ 	struct v4l2_fract *timeperframe = &cedrus_ctx->v4l2.timeperframe_coded;
+ 	struct v4l2_rect *selection = &cedrus_ctx->v4l2.selection_picture;
++	u32 coded_width = h264_ctx->width_mbs * 16;
++	u32 coded_height = h264_ctx->height_mbs * 16;
+ 	u32 crop_left, crop_right, crop_top, crop_bottom;
+ 	u8 profile_idc = job->profile_idc;
+ 	u8 header;
+@@ -854,13 +854,13 @@ static void cedrus_enc_h264_job_configure_sps(struct cedrus_context *cedrus_ctx)
+ 	/* Syntax element: direct_8x8_inference_flag. */
+ 	cedrus_enc_h264_coded_bit(dev, 0);
+ 
+-	if (selection->width != pix_format->width ||
+-	    selection->height != pix_format->height) {
++	if (selection->width != coded_width ||
++	    selection->height != coded_height) {
+ 		crop_left = selection->left;
+-		crop_right = pix_format->width - selection->width -
++		crop_right = coded_width - selection->width -
+ 			     selection->left;
+ 		crop_top = selection->top;
+-		crop_bottom = pix_format->height - selection->height -
++		crop_bottom = coded_height - selection->height -
+ 			      selection->top;
+ 
+ 		/* Syntax element: frame_cropping_flag. */
+@@ -1692,7 +1692,7 @@ static const struct v4l2_frmsize_stepwise cedrus_enc_h264_frmsize = {
+ 
+ 	.min_height	= 16,
+ 	.max_height	= 4096,
+-	.step_height	= 16,
++	.step_height	= 8,
+ };
+ 
+ const struct cedrus_engine cedrus_enc_h264 = {
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_proc.c b/drivers/staging/media/sunxi/cedrus/cedrus_proc.c
+index bca01b9f8..a4a8865ba 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_proc.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_proc.c
+@@ -612,6 +612,55 @@ static int cedrus_proc_s_parm(struct file *file, void *private,
+ 	return 0;
+ }
+ 
++static const struct v4l2_event cedrus_proc_eos_event = {
++	.type = V4L2_EVENT_EOS,
++};
++
++static int cedrus_proc_encoder_cmd(struct file *file, void *private,
++				   struct v4l2_encoder_cmd *cmd)
++{
++	struct cedrus_context *ctx = cedrus_file2ctx(file);
++	struct v4l2_m2m_ctx *m2m_ctx = ctx->v4l2.fh.m2m_ctx;
++	int ret;
++
++	ret = v4l2_m2m_ioctl_try_encoder_cmd(file, private, cmd);
++	if (ret < 0)
++		return ret;
++
++	if (!vb2_is_streaming(&m2m_ctx->out_q_ctx.q) &&
++	    !vb2_is_streaming(&m2m_ctx->cap_q_ctx.q))
++		return 0;
++
++	ret = v4l2_m2m_ioctl_encoder_cmd(file, private, cmd);
++	if (ret < 0)
++		return ret;
++
++	if (cmd->cmd == V4L2_ENC_CMD_STOP && v4l2_m2m_has_stopped(m2m_ctx))
++		v4l2_event_queue_fh(&ctx->v4l2.fh, &cedrus_proc_eos_event);
++
++	if (cmd->cmd == V4L2_ENC_CMD_START && v4l2_m2m_has_stopped(m2m_ctx))
++		vb2_clear_last_buffer_dequeued(&m2m_ctx->cap_q_ctx.q);
++
++	return 0;
++}
++
++static int
++cedrus_proc_subscribe_event(struct v4l2_fh *fh,
++			    const struct v4l2_event_subscription *sub)
++{
++	struct cedrus_context *ctx =
++		container_of(fh, struct cedrus_context, v4l2.fh);
++
++	switch (sub->type) {
++	case V4L2_EVENT_EOS:
++		if (ctx->proc->role == CEDRUS_ROLE_ENCODER)
++			return v4l2_event_subscribe(fh, sub, 0, NULL);
++		return -EINVAL;
++	default:
++		return v4l2_ctrl_subscribe_event(fh, sub);
++	}
++}
++
+ static const struct v4l2_ioctl_ops cedrus_proc_ioctl_ops = {
+ 	.vidioc_querycap		= cedrus_proc_querycap,
+ 
+@@ -648,7 +697,10 @@ static const struct v4l2_ioctl_ops cedrus_proc_ioctl_ops = {
+ 	.vidioc_decoder_cmd		= v4l2_m2m_ioctl_stateless_decoder_cmd,
+ 	.vidioc_try_decoder_cmd		= v4l2_m2m_ioctl_stateless_try_decoder_cmd,
+ 
+-	.vidioc_subscribe_event		= v4l2_ctrl_subscribe_event,
++	.vidioc_encoder_cmd		= cedrus_proc_encoder_cmd,
++	.vidioc_try_encoder_cmd		= v4l2_m2m_ioctl_try_encoder_cmd,
++
++	.vidioc_subscribe_event		= cedrus_proc_subscribe_event,
+ 	.vidioc_unsubscribe_event	= v4l2_event_unsubscribe,
+ };
+ 
+@@ -782,6 +834,8 @@ static int cedrus_proc_v4l2_setup(struct cedrus_proc *proc)
+ 		v4l2_disable_ioctl(video_dev, VIDIOC_S_SELECTION);
+ 		v4l2_disable_ioctl(video_dev, VIDIOC_G_PARM);
+ 		v4l2_disable_ioctl(video_dev, VIDIOC_S_PARM);
++		v4l2_disable_ioctl(video_dev, VIDIOC_ENCODER_CMD);
++		v4l2_disable_ioctl(video_dev, VIDIOC_TRY_ENCODER_CMD);
+ 	} else {
+ 		v4l2_disable_ioctl(video_dev, VIDIOC_DECODER_CMD);
+ 		v4l2_disable_ioctl(video_dev, VIDIOC_TRY_DECODER_CMD);

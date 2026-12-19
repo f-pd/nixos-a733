@@ -1,0 +1,177 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tim Michals <tcmichals@gmail.com>
+Date: Sun, 15 Nov 2026 09:05:33 -0600
+Subject: [PATCH] media: cedrus: h264-enc: fix start-code EPTB and A733 8x8
+ transform control
+
+Two bugs prevented the Allwinner A733 (Ver2) H.264 encoder output from
+decoding:
+
+1. cedrus_enc_h264_job_configure_headers() disabled hardware emulation
+   prevention (VE_ENC_AVC_PARA0_EPTB_DIS, bit 31 of +0xB04) across the
+   entire SPS, PPS and slice header instead of only around each 4-byte
+   Annex-B start code (0x00000001). As a result, 00 00 00/01 sequences
+   inside the SPS RBSP lacked 0x03 emulation-prevention bytes and were
+   rejected by decoders. Introduce cedrus_enc_h264_coded_start_code()
+   to disable EPTB only while emitting the 32-bit start code and
+   re-enable it before the NALU header and RBSP body.
+
+2. On Ver2 H.264 encoders (A733), bit 27 of VE_ENC_AVC_PARA1_REG (+0xB08)
+   is VE_ENC_AVC_PARA1_8X8_TRANS_DIS (1 = disable 8x8 transform,
+   0 = enable 8x8 transform). Leaving bit 27 cleared caused the hardware
+   to code textured macroblocks with the High-Profile 8x8 transform even
+   when Main or Baseline Profile was selected, while the PPS also omitted
+   the High-Profile syntax elements (transform_8x8_mode_flag,
+   pic_scaling_matrix_present_flag, second_chroma_qp_index_offset).
+   Set VE_ENC_AVC_PARA1_8X8_TRANS_DIS for non-High profiles and emit the
+   High-Profile PPS fields when High Profile is configured.
+
+Verified on Radxa Cubie A7A (Allwinner A733): 720p NV12 test streams
+encode and decode via GStreamer avdec_h264 with zero errors in Main
+Profile CAVLC, High Profile CAVLC, and High Profile CABAC.
+---
+ .../media/sunxi/cedrus/cedrus_enc_h264.c      | 62 +++++++++++++------
+ .../staging/media/sunxi/cedrus/cedrus_regs.h  |  1 +
+ 2 files changed, 44 insertions(+), 19 deletions(-)
+
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c b/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c
+index e990f1e33..65c685929 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c
+@@ -330,6 +330,25 @@ static void cedrus_enc_h264_coded_eptb(struct cedrus_device *dev, bool enable)
+ 	cedrus_write(dev, VE_ENC_AVC_PARA0_REG, value);
+ }
+ 
++static void cedrus_enc_h264_coded_start_code(struct cedrus_device *dev)
++{
++	/* Disable emulation-prevention 0x3 byte for the Annex-B start code. */
++	cedrus_enc_h264_coded_eptb(dev, false);
++	cedrus_enc_h264_coded_u32(dev, 0x1);
++	cedrus_enc_h264_coded_eptb(dev, true);
++}
++
++static bool cedrus_enc_h264_is_high_profile(u8 profile_idc)
++{
++	return profile_idc == 100 || profile_idc == 110 ||
++	       profile_idc == 122 || profile_idc == 244 ||
++	       profile_idc == 44 || profile_idc == 83 ||
++	       profile_idc == 86 || profile_idc == 118 ||
++	       profile_idc == 128 || profile_idc == 138 ||
++	       profile_idc == 139 || profile_idc == 134 ||
++	       profile_idc == 135;
++}
++
+ /* Ctrl */
+ 
+ static int cedrus_enc_h264_ctrl_validate(struct cedrus_context *ctx,
+@@ -772,7 +791,7 @@ static void cedrus_enc_h264_job_configure_sps(struct cedrus_context *cedrus_ctx)
+ 	u8 header;
+ 
+ 	/* Syntax element: Annex-B start code. */
+-	cedrus_enc_h264_coded_u32(dev, 0x1);
++	cedrus_enc_h264_coded_start_code(dev);
+ 
+ 	header = cedrus_enc_h264_nalu_header(CENDRUS_ENC_H264_NALU_TYPE_SPS, 3);
+ 
+@@ -791,11 +810,7 @@ static void cedrus_enc_h264_job_configure_sps(struct cedrus_context *cedrus_ctx)
+ 	/* Syntax element: seq_parameter_set_id. */
+ 	cedrus_enc_h264_coded_ue(dev, job->seq_parameter_set_id);
+ 
+-	if (profile_idc == 100 || profile_idc == 110 || profile_idc == 122 ||
+-	    profile_idc == 244 || profile_idc == 44 || profile_idc == 83 ||
+-	    profile_idc == 86 || profile_idc == 118 || profile_idc == 128 ||
+-	    profile_idc == 138 || profile_idc == 139 || profile_idc == 134 ||
+-	    profile_idc == 135) {
++	if (cedrus_enc_h264_is_high_profile(profile_idc)) {
+ 		/* Syntax element: chroma_format_idc, always YUV 4:2:0 (1). */
+ 		cedrus_enc_h264_coded_ue(dev, 1);
+ 
+@@ -945,7 +960,7 @@ static void cedrus_enc_h264_job_configure_pps(struct cedrus_context *cedrus_ctx)
+ 	u8 header;
+ 
+ 	/* Syntax element: Annex-B start code. */
+-	cedrus_enc_h264_coded_u32(dev, 0x1);
++	cedrus_enc_h264_coded_start_code(dev);
+ 
+ 	header = cedrus_enc_h264_nalu_header(CENDRUS_ENC_H264_NALU_TYPE_PPS, 3);
+ 
+@@ -997,6 +1012,17 @@ static void cedrus_enc_h264_job_configure_pps(struct cedrus_context *cedrus_ctx)
+ 	/* Syntax element: redundant_pic_cnt_present_flag. */
+ 	cedrus_enc_h264_coded_bit(dev, 0);
+ 
++	if (cedrus_enc_h264_is_high_profile(job->profile_idc)) {
++		/* Syntax element: transform_8x8_mode_flag. */
++		cedrus_enc_h264_coded_bit(dev, 1);
++
++		/* Syntax element: pic_scaling_matrix_present_flag. */
++		cedrus_enc_h264_coded_bit(dev, 0);
++
++		/* Syntax element: second_chroma_qp_index_offset. */
++		cedrus_enc_h264_coded_se(dev, job->chroma_qp_index_offset);
++	}
++
+ 	/* Syntax element: rbsp_stop_one_bit. */
+ 	cedrus_enc_h264_coded_bit(dev, 1);
+ 
+@@ -1015,7 +1041,7 @@ cedrus_enc_h264_job_configure_slice_header(struct cedrus_context *cedrus_ctx)
+ 	u8 header;
+ 
+ 	/* Syntax element: Annex-B start code. */
+-	cedrus_enc_h264_coded_u32(dev, 0x1);
++	cedrus_enc_h264_coded_start_code(dev);
+ 
+ 	if (job->frame_type == CEDRUS_ENC_H264_FRAME_TYPE_IDR)
+ 		nalu_type = CENDRUS_ENC_H264_NALU_TYPE_SLICE_IDR;
+@@ -1105,9 +1131,6 @@ static void cedrus_enc_h264_job_configure_headers(struct cedrus_context *ctx)
+ 	struct cedrus_enc_h264_state *state = &h264_ctx->state;
+ 	bool active = true;
+ 
+-	/* Disable emulation-prevention 0x3 byte. */
+-	cedrus_enc_h264_coded_eptb(dev, 0);
+-
+ 	while (active) {
+ 		switch (state->step) {
+ 		case CEDRUS_ENC_H264_STEP_START:
+@@ -1128,9 +1151,6 @@ static void cedrus_enc_h264_job_configure_headers(struct cedrus_context *ctx)
+ 		}
+ 	}
+ 
+-	/* Enable emulation-prevention 0x3 byte. */
+-	cedrus_enc_h264_coded_eptb(dev, 1);
+-
+ 	/* Wait for sync idle. */
+ 	cedrus_poll(dev, dev->top_reg_offset + VE_RESET_REG,
+ 		    VE_RESET_CACHE_SYNC_IDLE |
+@@ -1289,11 +1309,15 @@ static int cedrus_enc_h264_job_configure(struct cedrus_context *cedrus_ctx)
+ 
+ 	stride_mbs_div_48 = DIV_ROUND_UP(pix_format->bytesperline / 16, 48);
+ 
+-	cedrus_write(dev, VE_ENC_AVC_PARA1_REG,
+-		     VE_ENC_AVC_PARA1_QP_CHROMA_OFFSET0(job->chroma_qp_index_offset) |
+-		     VE_ENC_AVC_PARA1_STRIDE_MBS_DIV_48(stride_mbs_div_48) |
+-		     VE_ENC_AVC_PARA1_RC_MODE_FIXED |
+-		     VE_ENC_AVC_PARA1_FIXED_QP(job->qp));
++	value = VE_ENC_AVC_PARA1_QP_CHROMA_OFFSET0(job->chroma_qp_index_offset) |
++		VE_ENC_AVC_PARA1_STRIDE_MBS_DIV_48(stride_mbs_div_48) |
++		VE_ENC_AVC_PARA1_RC_MODE_FIXED |
++		VE_ENC_AVC_PARA1_FIXED_QP(job->qp);
++
++	if (!cedrus_enc_h264_is_high_profile(job->profile_idc))
++		value |= VE_ENC_AVC_PARA1_8X8_TRANS_DIS;
++
++	cedrus_write(dev, VE_ENC_AVC_PARA1_REG, value);
+ 
+ 	cedrus_write(dev, VE_ENC_AVC_PARA2_REG, 0);
+ 
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_regs.h b/drivers/staging/media/sunxi/cedrus/cedrus_regs.h
+index d66984ee4..abe470242 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_regs.h
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_regs.h
+@@ -788,6 +788,7 @@
+ #define VE_ENC_AVC_PARA1_REG			(VE_ENGINE_ENC_H264_BASE + 0x8)
+ #define VE_ENC_AVC_PARA1_MODE_OPTIMIZE_EN	BIT(31)
+ #define VE_ENC_AVC_PARA1_MODE_OPTIMIZE_PAR(v)	SHIFT_AND_MASK_BITS(v, 30, 28)
++#define VE_ENC_AVC_PARA1_8X8_TRANS_DIS		BIT(27)
+ #define VE_ENC_AVC_PARA1_CLIP_MV_EN		BIT(26)
+ #define VE_ENC_AVC_PARA1_CLIP_MV_PAR(v)		SHIFT_AND_MASK_BITS(v, 25, 24)
+ #define VE_ENC_AVC_PARA1_TEMP_FILTER_HIS_OUT_DIS	BIT(19)
