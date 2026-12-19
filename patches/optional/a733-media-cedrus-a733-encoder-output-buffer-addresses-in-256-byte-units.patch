@@ -1,0 +1,155 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tim Michals <tcmichals@gmail.com>
+Date: Sat, 14 Nov 2026 18:33:54 -0600
+Subject: [PATCH] media: cedrus: a733 encoder: output buffer addresses in
+ 256-byte units
+
+The A733 encoder takes its output-side buffer addresses (bitstream,
+reconstruction, reference, subpixel, MB info) as addr >> 8; the ENCPP
+input addresses stay byte addresses. Seen in the vendor libcedarc
+register image on the A7A (Radxa r6). Without it every encoder write
+lands outside DRAM while reads work.
+
+Add enc_addr_shift to the variant (8 for the A733 encoder) and apply it
+to those registers. Board test pending.
+---
+ drivers/staging/media/sunxi/cedrus/cedrus.c   |  8 ++++
+ drivers/staging/media/sunxi/cedrus/cedrus.h   |  2 +
+ .../media/sunxi/cedrus/cedrus_enc_h264.c      | 37 ++++++++++++++-----
+ 3 files changed, 37 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus.c b/drivers/staging/media/sunxi/cedrus/cedrus.c
+index a5152a66c..e2f705254 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus.c
+@@ -358,6 +358,7 @@ static int cedrus_resources_setup(struct cedrus_device *cedrus_dev,
+ 
+ 	cedrus_dev->capabilities = variant->capabilities;
+ 	cedrus_dev->top_reg_offset = variant->top_reg_offset;
++	cedrus_dev->enc_addr_shift = variant->enc_addr_shift;
+ 
+ 	/* Registers */
+ 
+@@ -686,6 +687,13 @@ static const struct cedrus_variant cedrus_variant_sun60i_a733_enc = {
+ 			  CEDRUS_CAPABILITY_H264_ENC,
+ 	.clock_mod_rate	= 400000000,
+ 	.top_reg_offset	= 0x800,
++	/*
++	 * The A733 encoder takes its output-side buffer addresses (bitstream,
++	 * reconstruction, reference, subpixel, MB info) in 256-byte units;
++	 * the ENCPP input addresses stay byte addresses. Seen in the vendor
++	 * libcedarc register image on the A7A (Radxa r6, 2026-11-14).
++	 */
++	.enc_addr_shift	= 8,
+ };
+ 
+ static const struct of_device_id cedrus_of_match[] = {
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus.h b/drivers/staging/media/sunxi/cedrus/cedrus.h
+index effa96aa2..4d68bf0a9 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus.h
++++ b/drivers/staging/media/sunxi/cedrus/cedrus.h
+@@ -60,6 +60,7 @@ struct cedrus_variant {
+ 	unsigned int	capabilities;
+ 	unsigned int	clock_mod_rate;
+ 	unsigned int	top_reg_offset;
++	unsigned int	enc_addr_shift;
+ };
+ 
+ struct cedrus_format {
+@@ -92,6 +93,7 @@ struct cedrus_device {
+ 
+ 	unsigned int		capabilities;
+ 	unsigned int		top_reg_offset;
++	unsigned int		enc_addr_shift;
+ 
+ 	struct delayed_work	watchdog_work;
+ };
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c b/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c
+index 628707d82..a8e34f6e5 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_enc_h264.c
+@@ -726,6 +726,16 @@ static int cedrus_enc_h264_job_prepare(struct cedrus_context *cedrus_ctx)
+ 	return 0;
+ }
+ 
++/* Encoder output-side buffer address as the AVC address registers take it. */
++static u32 cedrus_enc_h264_addr(struct cedrus_device *dev, dma_addr_t addr)
++{
++	unsigned int shift = dev->enc_addr_shift;
++
++	WARN_ON_ONCE(shift && (addr & (BIT(shift) - 1)));
++
++	return addr >> shift;
++}
++
+ static void cedrus_enc_h264_job_configure_sps(struct cedrus_context *cedrus_ctx)
+ {
+ 	struct cedrus_device *dev = cedrus_ctx->proc->dev;
+@@ -1131,8 +1141,10 @@ static int cedrus_enc_h264_job_configure(struct cedrus_context *cedrus_ctx)
+ 	dev_dbg(dev->dev, "cedrus_enc: STM addr=%pad size=%u rec=%pad mb_info=%pad\n",
+ 		&addr, size, &h264_buffer->rec_dma, &h264_ctx->mb_info_dma);
+ 
+-	cedrus_write(dev, VE_ENC_AVC_STM_START_ADDR_REG, addr);
+-	cedrus_write(dev, VE_ENC_AVC_STM_END_ADDR_REG, addr + size - 1);
++	cedrus_write(dev, VE_ENC_AVC_STM_START_ADDR_REG,
++		     cedrus_enc_h264_addr(dev, addr));
++	cedrus_write(dev, VE_ENC_AVC_STM_END_ADDR_REG,
++		     (addr + size - 1) >> dev->enc_addr_shift);
+ 
+ 	cedrus_write(dev, VE_ENC_AVC_STM_BIT_MAX_REG, size * 8);
+ 
+@@ -1146,7 +1158,8 @@ static int cedrus_enc_h264_job_configure(struct cedrus_context *cedrus_ctx)
+ 
+ 	/* Configure macroblock info buffer. */
+ 
+-	cedrus_write(dev, VE_ENC_AVC_MB_INFO_ADDR_REG, h264_ctx->mb_info_dma);
++	cedrus_write(dev, VE_ENC_AVC_MB_INFO_ADDR_REG,
++		     cedrus_enc_h264_addr(dev, h264_ctx->mb_info_dma));
+ 
+ 	/* Clear motion vector buffer. */
+ 
+@@ -1154,9 +1167,11 @@ static int cedrus_enc_h264_job_configure(struct cedrus_context *cedrus_ctx)
+ 
+ 	/* Configure reconstruction buffer. */
+ 
+-	cedrus_write(dev, VE_ENC_AVC_REC_ADDR_Y_REG, h264_buffer->rec_dma);
+-	cedrus_write(dev, VE_ENC_AVC_REC_ADDR_C_REG, h264_buffer->rec_dma +
+-		     h264_buffer->rec_luma_size);
++	cedrus_write(dev, VE_ENC_AVC_REC_ADDR_Y_REG,
++		     cedrus_enc_h264_addr(dev, h264_buffer->rec_dma));
++	cedrus_write(dev, VE_ENC_AVC_REC_ADDR_C_REG,
++		     cedrus_enc_h264_addr(dev, h264_buffer->rec_dma +
++					  h264_buffer->rec_luma_size));
+ 
+ 	if (job->frame_type == CEDRUS_ENC_H264_FRAME_TYPE_P) {
+ 		addr = h264_ctx->rec_last_dma;
+@@ -1167,8 +1182,10 @@ static int cedrus_enc_h264_job_configure(struct cedrus_context *cedrus_ctx)
+ 		luma_size = h264_buffer->rec_luma_size;
+ 	}
+ 
+-	cedrus_write(dev, VE_ENC_AVC_REF0_ADDR_Y_REG, addr);
+-	cedrus_write(dev, VE_ENC_AVC_REF0_ADDR_C_REG, addr + luma_size);
++	cedrus_write(dev, VE_ENC_AVC_REF0_ADDR_Y_REG,
++		     cedrus_enc_h264_addr(dev, addr));
++	cedrus_write(dev, VE_ENC_AVC_REF0_ADDR_C_REG,
++		     cedrus_enc_h264_addr(dev, addr + luma_size));
+ 
+ 	h264_ctx->rec_last_dma = h264_buffer->rec_dma;
+ 	h264_ctx->rec_last_luma_size = h264_buffer->rec_luma_size;
+@@ -1176,14 +1193,14 @@ static int cedrus_enc_h264_job_configure(struct cedrus_context *cedrus_ctx)
+ 	/* Configure subpixel buffers. */
+ 
+ 	cedrus_write(dev, VE_ENC_AVC_SUBPIX_ADDR_NEW_REG,
+-		     h264_buffer->subpix_dma);
++		     cedrus_enc_h264_addr(dev, h264_buffer->subpix_dma));
+ 
+ 	if (!h264_ctx->subpix_last_dma)
+ 		h264_ctx->subpix_last_dma = h264_buffer->subpix_dma;
+ 
+ 	/* XXX: is this for the last reference or the last encoded frame? */
+ 	cedrus_write(dev, VE_ENC_AVC_SUBPIX_ADDR_LAST_REG,
+-		     h264_ctx->subpix_last_dma);
++		     cedrus_enc_h264_addr(dev, h264_ctx->subpix_last_dma));
+ 
+ 	h264_ctx->subpix_last_dma = h264_buffer->subpix_dma;
+ 

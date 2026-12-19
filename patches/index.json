@@ -2674,12 +2674,6 @@
       "description": "arm64: dts: allwinner: a733: Add TCON TV0 and the HDMI transmitter"
     },
     {
-      "file": "a733-media-cedrus-add-the-a733-video-decoder.patch",
-      "layer": "optional",
-      "origin": "this repository, after Armbian's sun55i-a523 Cedrus variant (https://github.com/armbian/build/blob/main/patch/kernel/archive/sunxi-7.3/patches.armbian/drv-staging-media-sunxi-cedrus-add-sun55i-a523-video-engine.patch) and the vendor kernel's cedar_ve (https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-6.6-sun60iw2/bsp/drivers/ve/cedar-ve)",
-      "description": "media: cedrus: Add the A733 video decoder"
-    },
-    {
       "file": "a733-arm64-dts-allwinner-a733-enable-the-video-decoder.patch",
       "layer": "optional",
       "origin": "this repository",
@@ -2702,6 +2696,90 @@
       "layer": "optional",
       "origin": "this repository",
       "description": "arm64: dts: allwinner: a733: Add the camera inputs"
+    },
+    {
+      "file": "a733-wip-media-cedrus-a733-ve-encoder-h-264-ve-clocks-resets-ve-enc-dt-node.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/27f04580fa7614f40d058be213944ffea2ed29d6",
+      "description": "WIP: media: cedrus: A733 VE encoder (H.264), VE clocks/resets, ve_enc DT node"
+    },
+    {
+      "file": "a733-media-cedrus-a733-encoder-master-gates-pll-ve1-parent-probe-readback.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/7452c982f912488483ffff996ec6c41c3aa08893",
+      "description": "media: cedrus: a733 encoder: master gates, PLL_VE1 parent, probe readback"
+    },
+    {
+      "file": "a733-media-cedrus-a733-encoder-bring-up-dump-coded-and-ddr-mode-parameters.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/d8f36932209e2929fbfab88a28bccfba3ebbcb80",
+      "description": "media: cedrus: a733 encoder bring-up: dump_coded and ddr_mode parameters"
+    },
+    {
+      "file": "a733-media-cedrus-a733-encoder-output-buffer-addresses-in-256-byte-units.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/0dd9d7650774cadb7201ad379c750cffc8294d2a",
+      "description": "media: cedrus: a733 encoder: output buffer addresses in 256-byte units"
+    },
+    {
+      "file": "a733-media-cedrus-a733-encoder-bring-up-quirk-switches-and-register-dump.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/45cdd082f84b4c01a7e00e97a88174dfcb20628a",
+      "description": "media: cedrus: a733 encoder bring-up: quirk switches and register dump"
+    },
+    {
+      "file": "a733-media-cedrus-h264-enc-fix-start-code-eptb-and-a733-8x8-transform-control.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/f32542bdbee73d78a0da2f7cdb4f49fcdbae93a0",
+      "description": "media: cedrus: h264-enc: fix start-code EPTB and A733 8x8 transform control"
+    },
+    {
+      "file": "a733-media-cedrus-enc-support-dynamic-sizeimage-1080p-nv12-cropping-and-encoder-cmds.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/e0e6d51ddab1920aedb9bab17ba92ca5ef821e8e",
+      "description": "media: cedrus: enc: support dynamic sizeimage, 1080p NV12 cropping, and encoder cmds"
+    },
+    {
+      "file": "a733-media-cedrus-add-h-265-hevc-stateful-encoder-stage-a-for-a733.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/436183d62fb272c4716c21c2fcb70dddf2b2f591",
+      "description": "media: cedrus: add H.265/HEVC stateful encoder Stage A for A733"
+    },
+    {
+      "file": "a733-media-cedrus-h265-disable-cu-qp-delta-in-pps-for-fixed-qp-mode.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/0a8c0900c77927215e290dc3e7e4e5bbaadc07f5",
+      "description": "media: cedrus: h265: disable cu_qp_delta in PPS for fixed-QP mode"
+    },
+    {
+      "file": "a733-media-cedrus-h265-add-frame-level-cbr-vbr-rate-control.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/463c598b9ec1a030192781452c0bf241ed731a0e",
+      "description": "media: cedrus: h265: add frame-level CBR/VBR rate control"
+    },
+    {
+      "file": "a733-media-cedrus-fix-null-dereference-in-cedrus-enc-h265-buffer-setup.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/dc15b195443a732433e9f89a1ec588f8ab3f9cb0",
+      "description": "media: cedrus: fix NULL dereference in cedrus_enc_h265_buffer_setup"
+    },
+    {
+      "file": "a733-media-cedrus-fix-a733-h-264-subpix-buffer-size-to-prevent-p-frame-corruption.patch",
+      "layer": "optional",
+      "origin": "tcmichals/linux-cubie, branch a7a_remoteproc_camera_usb (Bootlin's Cedrus H.264 encoder ported to the A733): https://github.com/tcmichals/linux-cubie/commit/79dd1293347f4d91353578129ad1c439bdd72e94",
+      "description": "media: cedrus: fix A733 H.264 subpix buffer size to prevent P-frame corruption"
+    },
+    {
+      "file": "a733-media-cedrus-drive-the-a733-engines-through-their-binding.patch",
+      "layer": "optional",
+      "origin": "this repository, after the A733 encoder of tcmichals/linux-cubie: https://github.com/tcmichals/linux-cubie/tree/a7a_remoteproc_camera_usb",
+      "description": "media: cedrus: Drive the A733 engines through their binding"
+    },
+    {
+      "file": "a733-arm64-dts-allwinner-a733-enable-the-video-encoder.patch",
+      "layer": "optional",
+      "origin": "this repository, after the A733 encoder of tcmichals/linux-cubie: https://github.com/tcmichals/linux-cubie/tree/a7a_remoteproc_camera_usb",
+      "description": "arm64: dts: allwinner: a733: Enable the video encoder"
     },
     {
       "file": "zero3w-dt-bindings-arm-sunxi-add-the-xunlong-orange-pi-zero-3w.patch",
