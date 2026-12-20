@@ -72,6 +72,16 @@ in
     '';
 
     hardware.a733.radio = {
+      # After a cold boot the chip enumerates on mmc1 but its function 2
+      # does not answer CMD52, and aic8800_bsp times out (-110) before its
+      # firmware. A power cycle of the card right before the modules load
+      # brings it up: rebind the host, which switches vcc-wifi (WL_REG_ON).
+      rebind = [
+        {
+          driver = "sunxi-mmc";
+          device = "4021000.mmc";
+        }
+      ];
       load = [ "aic8800_fdrv" ];
       unload = modules;
       services = lib.optional bt "a733-bluetooth";
