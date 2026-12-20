@@ -4,6 +4,53 @@ Open work on the board, in order of priority. Items leave this file when
 they are done; the record of what was found stays in `docs/` and in the
 commit history.
 
+## Board test of 7.3.9-r9 (2026-12-20)
+
+The single test round of the mainline image, without a screen or a
+camera on the board.
+
+Works: boot to the login prompt in 21.5 s, no failed unit; microSD in
+SDR104 at 150 MHz and 1.8 V, card detect sees the card; the CPUs over
+all their points and the DSU between 780 and 910 MHz under a full load
+for 60 s, no hang, 55.7 °C at most; the fan (pwm-fan, comes on by
+itself); the GPU (Vulkan 1.2, vkmark 567, OpenGL ES 3.1 through Zink);
+the NPU (MobileNet through Teflon, right answer); Wi-Fi and Bluetooth
+(scan, association, hci0 up); NVMe behind PCIe Gen3 x1, about
+770 MB/s both ways, 175k/164k IOPS at 4 KiB, MSI-X; video encode H.264
+at 1280x720.
+
+Found and fixed (in develop, not yet tried on the board):
+
+- Wi-Fi after a cold boot: the module enumerates but its SDIO function 2
+  does not answer CMD52 (-110). `radio on` now power-cycles it first.
+- HDMI: the controller reports a vendor PHY (HDMI_CONFIG2_ID 0xfe) and
+  dw-hdmi gave up. The glue now runs the PHY sequence itself; needs a
+  screen.
+- aic8800_fdrv: an oops on the confirmation of an aborted scan
+  (NetworkManager connecting during a scan), then a second one on rmmod.
+
+Still open:
+
+- Video decode: every frame comes out, but only the first (IDR) is
+  right; from the first P frame on the pictures drift (22-26 dB against
+  a software decode), H.264 and H.265 alike: reference or motion
+  compensation setup of the A733 variant.
+- Video decode H.265 at 1920x1080 resets the board (no oops printed:
+  a bus hang or the watchdog).
+- Video encode: H.264 at 1920x1080 and H.265 at any size time out with
+  an IOMMU fault (`iova 0xffef8000`, master 0x8), likely an access past
+  the end of a buffer that goes unnoticed without an IOMMU, where the
+  encoder was brought up. `V4L2_CID_MPEG_VIDEO_HEADER_MODE` is missing,
+  so FFmpeg only writes raw streams.
+- OpenCL: Rusticl on Zink aborts (`Missing context feature
+  set_global_binding`), `clinfo` crashes.
+- HDMI audio waits for HDMI; camera untested (no sensor attached).
+- Cosmetic: "cpufreq-dt is already registered" at boot (cpufreq works),
+  no cp437 code page for the FAT boot partition, the PCIe node has no
+  INTx `interrupt-map` (MSI-X works).
+- The image lacks the tools of the tests: v4l2-ctl, FFmpeg, aplay,
+  media-ctl, modetest, lspci, nvme-cli, iw, stress-ng.
+
 ## Vendor features on the mainline image
 
 What the vendor image does and the mainline image does not yet. Each item
@@ -62,22 +109,7 @@ SCO over HCI as usual.
 | Video encode | written, builds: optional patches `a733-wip-media-cedrus-a733-ve-encoder-...` to `a733-media-cedrus-fix-a733-h-264-subpix-...` (forked unchanged), `a733-media-cedrus-drive-the-a733-engines-through-their-binding` and `a733-arm64-dts-allwinner-a733-enable-the-video-encoder`. Stateful V4L2 encoder (`cedrus-enc`), NV12 in, H.264 (Baseline, Main, High, CAVLC and CABAC, P frames) and H.265 Main out, fixed QP or frame-level CBR/VBR; its authors run it on a Cubie A7A without the IOMMU, here it sits behind IOMMU 0. JPEG, B frames and the encoder's own rate control registers not yet | Bootlin's Cedrus H.264 encoder (V3s) as ported to the A733 in tcmichals/linux-cubie, register values from dumps of the vendor library; replaces our own A733 decoder patch, the rework covers both engines |
 | Camera (MIPI CSI) | written, builds: optional patches `a733-media-sunxi-add-a-raw-capture-driver-for-the-a733-csic`, `a733-dt-bindings-media-...-add-the-inputs-and-the-isp` and `a733-arm64-dts-allwinner-a733-add-the-camera-inputs`, board patch `add-the-imx219-camera`. Raw Bayer capture (8, 10, 12 bit) from MIPI port 0 through parser 0 and DMA 0, IMX219 on its mainline driver; the ISP is not used (the vendor's needs the closed `libAWIspApi`), colour comes from libcamera's software ISP, which still has to learn the driver name. Ports 1 and 2, the other DMA channels and the ISP not yet | vendor kernel `vin` (GPL): `combo_csi`, `parser`, `dma140`, `top` registers and start order; vendor device tree for the connector |
 
-## DSU frequency scaling: test on the board
-
-The DSU's PLL changes rate in place with linear frequency modulation, as
-the vendor kernel's clock driver would (patch
-`a733-clk-sunxi-ng-a733-cpu-change-the-dsu-rate-in-place`), N rising one
-step at a time. Stepping it by hand on the board (speed bin 5) found a
-ceiling that follows the voltage: 858 MHz runs and 884 MHz hangs at
-800 mV, 962 MHz runs and 988 MHz hangs at 950 mV, whatever the AXI
-divider. The vendor kernel never scales the DSU (it stays at 780 MHz), so
-the SoC table's upper points were never run. The Zero 3W keeps the points
-up to 780 MHz at 800 mV and 910 MHz at 950 mV.
-
-To do: boot, step the CPUs over their points under a stress load, hot,
-and watch the DSU follow between 780 and 910 MHz without a hang.
-
-## GPU and NPU: test on the board
+## GPU and NPU
 
 The PowerVR BXM-4-64 is on (board patch `zero3w-...-enable-the-gpu`: DCDC4
 at 960 mV, 1008 MHz) with Imagination's firmware `rogue_36.56.104.183_v1.fw`
@@ -87,12 +119,9 @@ gitlab.freedesktop.org). The NPU runs through etnaviv and Mesa's Teflon.
 The generic image has `a733-bench` and `a733-npu-bench`
 (`modules/bench.nix`, TensorFlow Lite built from source in `npu/`).
 
-To do: boot, check that `powervr` loads its firmware and `etnaviv` finds
-the NPU, then run `a733-bench`: vulkaninfo, vkmark, glmark2 (OpenGL ES
-through Zink), clpeak (Rusticl on Zink), and MobileNet on the CPU and on
-the NPU. Mesa's PowerVR Vulkan driver is experimental and Teflon's support
-for this NPU is unknown: record what fails. The vendor kernel's GPU
-firmware is for pvrsrvkm and does not load here.
+Both work on the board (see the test of 7.3.9-r9). To do: OpenCL through
+Rusticl, which aborts; check the firmware hash from
+gitlab.freedesktop.org.
 
 ## Unattended updates: test on the board
 
@@ -170,15 +199,8 @@ stays awake.
 
 ## PCIe and NVMe
 
-The PCIe controller is on in the device tree and untested on the board:
-check the link and the drive behind the expansion module.
-
-## microSD card detect: test on the board
-
-`cd-gpios` on PF6 is back, with the pin's pull-up the vendor device tree
-asks for: the transistor stage on sheet 12 only pulls the pin down. To
-do: boot with the card and check that it is detected, then pull and
-insert it.
+Works on the board (Gen3 x1, see the test of 7.3.9-r9). To do: the
+`interrupt-map` for INTx, and L1 substates (off today).
 
 ## Boot time
 
