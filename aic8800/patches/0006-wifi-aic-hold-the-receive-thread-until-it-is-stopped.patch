@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sun, 20 Dec 2026 21:45:00 +0000
+Subject: [PATCH] wifi: aic: hold the receive thread until it is stopped
+
+When the SDIO receive thread dies on its own (an oops in a message
+handler), its task is freed and the kthread_stop() of the driver's
+teardown dereferences it: rmmod oopses again and leaves aic8800_fdrv
+stuck with a negative reference count, so Wi-Fi only comes back with a
+reboot. Take a reference on the task when the thread starts and drop it
+with kthread_stop_put().
+---
+ aic8800_fdrv/aicwf_txrxif.c | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/aic8800_fdrv/aicwf_txrxif.c b/aic8800_fdrv/aicwf_txrxif.c
+index 8a16123..356714d 100644
+--- a/aic8800_fdrv/aicwf_txrxif.c
++++ b/aic8800_fdrv/aicwf_txrxif.c
+@@ -136,6 +136,16 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
+ 		ret = -1;
+ 	}
+ 
++#ifdef AICWF_SDIO_SUPPORT
++	/*
++	 * Keep the receive thread's task around until it is stopped: if it
++	 * dies on its own (an oops), kthread_stop() must not touch a freed
++	 * task and leave the module stuck.
++	 */
++	if (bus_if->busrx_thread)
++		get_task_struct(bus_if->busrx_thread);
++#endif
++
+ 	if (ret < 0)
+ 		goto out;
+ 
+@@ -698,7 +708,7 @@ void aicwf_rx_deinit(struct aicwf_rx_priv *rx_priv)
+ 	if (rx_priv->sdiodev->bus_if->busrx_thread) {
+ 		sched_set_normal(rx_priv->sdiodev->bus_if->busrx_thread, 0);
+ 		complete_all(&rx_priv->sdiodev->bus_if->busrx_trgg);
+-		kthread_stop(rx_priv->sdiodev->bus_if->busrx_thread);
++		kthread_stop_put(rx_priv->sdiodev->bus_if->busrx_thread);
+ 		rx_priv->sdiodev->bus_if->busrx_thread = NULL;
+ 	}
+ #ifdef CONFIG_OOB
+-- 
+2.43.0
+

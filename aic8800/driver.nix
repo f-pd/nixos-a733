@@ -34,6 +34,7 @@ stdenv.mkDerivation {
     ./patches/0003-wifi-aic-take-the-firmware-from-the-linux-firmware-l.patch
     ./patches/0004-wifi-aic-wait-for-the-AIC8800D80-Bluetooth-core-to-p.patch
     ./patches/0005-wifi-aic-ignore-the-scan-confirmation-of-an-aborted-.patch
+    ./patches/0006-wifi-aic-hold-the-receive-thread-until-it-is-stopped.patch
   ];
 
   hardeningDisable = [ "pic" ];
