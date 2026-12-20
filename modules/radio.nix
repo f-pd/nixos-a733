@@ -29,6 +29,22 @@ let
     text = ''
       start() {
         :
+        ${lib.concatMapStrings (d: ''
+          # Power-cycle the card behind ${d.device}: unbinding its host
+          # turns its vmmc off, binding powers it up and enumerates it again.
+          if [ -e /sys/bus/platform/drivers/${d.driver}/${d.device} ]; then
+            echo ${d.device} > /sys/bus/platform/drivers/${d.driver}/unbind
+            sleep 0.5
+          fi
+          echo ${d.device} > /sys/bus/platform/drivers/${d.driver}/bind
+          # Wait for the card to enumerate again.
+          for _ in $(seq 50); do
+            for f in /sys/bus/sdio/devices/*; do
+              [ -e "$f" ] && break 2
+            done
+            sleep 0.1
+          done
+        '') cfg.rebind}
         ${lib.concatMapStrings (m: "modprobe ${m}\n") cfg.load}
         ${lib.concatMapStrings (s: "systemctl start --no-block ${s}.service\n") cfg.services}
       }
@@ -81,6 +97,28 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
       description = "Kernel modules \"radio on\" loads, in order.";
+    };
+
+    rebind = lib.mkOption {
+      type = lib.types.listOf (
+        lib.types.submodule {
+          options = {
+            driver = lib.mkOption {
+              type = lib.types.str;
+              description = "Platform driver of the host, as under /sys/bus/platform/drivers.";
+            };
+            device = lib.mkOption {
+              type = lib.types.str;
+              description = "Platform device of the host.";
+            };
+          };
+        }
+      );
+      default = [ ];
+      description = ''
+        Hosts "radio on" unbinds and binds again before loading the
+        modules, so the card behind them starts from a fresh power-up.
+      '';
     };
 
     unload = lib.mkOption {
