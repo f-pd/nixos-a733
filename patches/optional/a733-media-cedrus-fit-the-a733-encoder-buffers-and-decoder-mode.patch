@@ -1,0 +1,219 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sun, 20 Dec 2026 22:24:52 +0000
+Subject: [PATCH] media: cedrus: Fit the A733 encoder buffers and decoder mode
+
+The encoder reads and writes whole blocks: macroblocks for H.264, 32x32
+coding tree blocks for H.265. A 1080-line picture is read as 1088 lines
+and a 720-line H.265 picture as 736, so the engine went past the end of
+the source picture and of the H.265 reconstruction buffers. Without an
+IOMMU that touches the next buffer; behind the A733 IOMMU it faults and
+the frame times out, which is how H.264 at 1080p and H.265 at every size
+failed on the board while H.264 at 720p worked. Size the source picture
+and the H.265 reconstruction and subpixel buffers for 64-line blocks.
+
+The decoder wrote VE_MODE with the DDR mode and reconstruction write
+mode of the older SoCs. The vendor library runs the A733 engines with
+both fields at 0 and so does the encoder here, whose predicted frames
+are right; with them set, every predicted frame the decoder produced on
+an A733 board was wrong. Leave them at 0 on the A733.
+
+Run the A733 decoder at 400 MHz: the vendor load table asks 360 MHz for
+1080p60 and keeps 624 MHz for 4K.
+
+Three module parameters help the board test: dec_ddr_mode and
+dec_rec_wr_mode force the two VE_MODE fields, dec_clock_mhz the decoder
+clock.
+---
+ drivers/staging/media/sunxi/cedrus/cedrus.c   | 23 ++++++++++--
+ drivers/staging/media/sunxi/cedrus/cedrus.h   |  2 ++
+ .../staging/media/sunxi/cedrus/cedrus_dec.c   | 36 +++++++++++++++++--
+ .../staging/media/sunxi/cedrus/cedrus_enc.c   | 10 ++++--
+ .../media/sunxi/cedrus/cedrus_enc_h265.c      |  9 +++--
+ 5 files changed, 72 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus.c b/drivers/staging/media/sunxi/cedrus/cedrus.c
+index 82fcdb3..50a7acc 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus.c
+@@ -371,12 +371,21 @@ static const struct cedrus_clock_names cedrus_clock_names_sun60i_a733 = {
+ 	.mbus_master	= "mbus",
+ };
+ 
++/*
++ * A733 decoder bring-up: override the module clock (MHz, 0 keeps the
++ * variant's rate). Read at probe: reload the module to change it.
++ */
++static unsigned int dec_clock_mhz;
++module_param(dec_clock_mhz, uint, 0444);
++MODULE_PARM_DESC(dec_clock_mhz, "Bring-up: A733 decoder module clock in MHz (0 = default)");
++
+ static int cedrus_resources_setup(struct cedrus_device *cedrus_dev,
+ 				  struct platform_device *platform_dev)
+ {
+ 	const struct cedrus_clock_names *clock_names;
+ 	const struct cedrus_variant *variant;
+ 	struct device *dev = cedrus_dev->dev;
++	unsigned long clock_mod_rate;
+ 	int irq;
+ 	int ret;
+ 
+@@ -390,6 +399,7 @@ static int cedrus_resources_setup(struct cedrus_device *cedrus_dev,
+ 	cedrus_dev->top_reg_offset = variant->top_reg_offset;
+ 	cedrus_dev->enc_addr_shift = variant->enc_addr_shift;
+ 	cedrus_dev->top_reset_reg = variant->top_reset_reg;
++	cedrus_dev->dec_mode_reset_ddr = variant->dec_mode_reset_ddr;
+ 	clock_names = variant->clock_names ?: &cedrus_clock_names_common;
+ 
+ 	/* Registers */
+@@ -431,7 +441,11 @@ static int cedrus_resources_setup(struct cedrus_device *cedrus_dev,
+ 		return dev_err_probe(dev, PTR_ERR(cedrus_dev->clock_mbus_master),
+ 				     "failed to get mbus master gate\n");
+ 
+-	ret = clk_set_rate(cedrus_dev->clock_mod, variant->clock_mod_rate);
++	clock_mod_rate = variant->clock_mod_rate;
++	if (variant->dec_mode_reset_ddr && dec_clock_mhz)
++		clock_mod_rate = dec_clock_mhz * 1000000;
++
++	ret = clk_set_rate(cedrus_dev->clock_mod, clock_mod_rate);
+ 	if (ret) {
+ 		dev_err(dev, "failed to set module clock rate\n");
+ 		return ret;
+@@ -664,8 +678,13 @@ static const struct cedrus_variant cedrus_variant_sun60i_a733_dec = {
+ 			  CEDRUS_CAPABILITY_MPEG2_DEC |
+ 			  CEDRUS_CAPABILITY_H264_DEC |
+ 			  CEDRUS_CAPABILITY_H265_DEC,
+-	.clock_mod_rate	= 624000000,
++	/*
++	 * 624 MHz is the vendor's ceiling, for 4K. Its load table asks
++	 * 360 MHz for 1080p60 and less below.
++	 */
++	.clock_mod_rate	= 400000000,
+ 	.top_reset_reg	= 0x804,
++	.dec_mode_reset_ddr = true,
+ 	.clock_names	= &cedrus_clock_names_sun60i_a733,
+ };
+ 
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus.h b/drivers/staging/media/sunxi/cedrus/cedrus.h
+index 1c7b96b..2c55017 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus.h
++++ b/drivers/staging/media/sunxi/cedrus/cedrus.h
+@@ -99,6 +99,7 @@ struct cedrus_variant {
+ 	unsigned int	top_reg_offset;
+ 	unsigned int	enc_addr_shift;
+ 	unsigned int	top_reset_reg;
++	bool		dec_mode_reset_ddr;
+ 	const struct cedrus_clock_names *clock_names;
+ };
+ 
+@@ -134,6 +135,7 @@ struct cedrus_device {
+ 	unsigned int		top_reg_offset;
+ 	unsigned int		enc_addr_shift;
+ 	unsigned int		top_reset_reg;
++	bool			dec_mode_reset_ddr;
+ 
+ 	struct delayed_work	watchdog_work;
+ };
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_dec.c b/drivers/staging/media/sunxi/cedrus/cedrus_dec.c
+index b7edc2d..31c588c 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_dec.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_dec.c
+@@ -8,6 +8,8 @@
+  * Author: Paul Kocialkowski <paul.kocialkowski@bootlin.com>
+  */
+ 
++#include <linux/bits.h>
++#include <linux/module.h>
+ #include <linux/types.h>
+ #include <linux/videodev2.h>
+ 
+@@ -55,6 +57,18 @@ int cedrus_dec_format_coded_prepare(struct cedrus_context *ctx,
+ 	return 0;
+ }
+ 
++/*
++ * A733 decoder bring-up: force the VE_MODE DDR mode (bits 17:16, 0-3) and
++ * the reconstruction write mode (bit 20, 0-1); -1 keeps the default.
++ */
++static int dec_ddr_mode = -1;
++module_param(dec_ddr_mode, int, 0644);
++MODULE_PARM_DESC(dec_ddr_mode, "Bring-up: decoder VE_MODE DDR mode bits 17:16 (0-3, -1 = default)");
++
++static int dec_rec_wr_mode = -1;
++module_param(dec_rec_wr_mode, int, 0644);
++MODULE_PARM_DESC(dec_rec_wr_mode, "Bring-up: decoder VE_MODE bit 20 (0-1, -1 = default)");
++
+ int cedrus_dec_format_coded_configure(struct cedrus_context *ctx)
+ {
+ 	struct cedrus_device *dev = ctx->proc->dev;
+@@ -67,9 +81,27 @@ int cedrus_dec_format_coded_configure(struct cedrus_context *ctx)
+ 	/*
+ 	 * FIXME: This is only valid on 32-bits DDR's, we should test
+ 	 * it on the A13/A33.
++	 *
++	 * The A733 leaves both fields at their reset value of 0: the vendor
++	 * library runs its engines that way (VE_MODE 0xc00000c7 while
++	 * encoding) and so does the encoder here, whose predicted frames
++	 * come out right. With both fields set, every predicted frame the
++	 * decoder produced on an A733 board was wrong.
+ 	 */
+-	value |= VE_MODE_REC_WR_MODE_2MB;
+-	value |= VE_MODE_DDR_MODE_BW_128;
++	if (!dev->dec_mode_reset_ddr) {
++		value |= VE_MODE_REC_WR_MODE_2MB;
++		value |= VE_MODE_DDR_MODE_BW_128;
++	}
++
++	if (dec_ddr_mode >= 0 && dec_ddr_mode <= 3) {
++		value &= ~GENMASK(17, 16);
++		value |= (u32)dec_ddr_mode << 16;
++	}
++
++	if (dec_rec_wr_mode == 0)
++		value &= ~VE_MODE_REC_WR_MODE_2MB;
++	else if (dec_rec_wr_mode == 1)
++		value |= VE_MODE_REC_WR_MODE_2MB;
+ 
+ 	switch (pix_format->pixelformat) {
+ 	case V4L2_PIX_FMT_MPEG2_SLICE:
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_enc.c b/drivers/staging/media/sunxi/cedrus/cedrus_enc.c
+index 7f9d20a..e406bff 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_enc.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_enc.c
+@@ -145,8 +145,14 @@ static int cedrus_enc_format_picture_prepare(struct cedrus_context *ctx,
+ 		/* Luma plane size. */
+ 		sizeimage = bytesperline * height;
+ 
+-		/* Chroma plane size. */
+-		sizeimage += bytesperline * height / 2;
++		/*
++		 * Chroma plane size. The engine reads whole macroblocks
++		 * (H.264) or coding tree blocks (H.265), so a 1080-line
++		 * picture is read as 1088 or 1120 lines: the chroma plane,
++		 * last in the buffer, is read past its end. Make room for
++		 * 64-line blocks.
++		 */
++		sizeimage += bytesperline * ALIGN(height, 64) / 2;
+ 		break;
+ 	default:
+ 		return -EINVAL;
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_enc_h265.c b/drivers/staging/media/sunxi/cedrus/cedrus_enc_h265.c
+index 773b599..0c6284b 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_enc_h265.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_enc_h265.c
+@@ -414,8 +414,13 @@ static int cedrus_enc_h265_buffer_setup(struct cedrus_context *cedrus_ctx,
+ 	struct cedrus_enc_h265_buffer *h265_buf = cedrus_buffer->engine_buffer;
+ 	struct v4l2_pix_format *pix_format =
+ 		&cedrus_ctx->v4l2.format_picture.fmt.pix;
+-	unsigned int width_aligned = ALIGN(pix_format->width, 16);
+-	unsigned int height_aligned = ALIGN(pix_format->height, 16);
++	/*
++	 * The engine writes whole 32x32 coding tree blocks: 1280x720 comes
++	 * out as 1280x736. Size these buffers for 64-pixel blocks so that the
++	 * last row stays inside them (behind an IOMMU, the overrun faults).
++	 */
++	unsigned int width_aligned = ALIGN(pix_format->width, 64);
++	unsigned int height_aligned = ALIGN(pix_format->height, 64);
+ 
+ 	h265_buf->rec_luma_size =
+ 		ALIGN(width_aligned * height_aligned + SZ_8K, SZ_4K);
