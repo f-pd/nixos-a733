@@ -16,15 +16,19 @@ phy_snps.c and phy_top.c):
   pixel clock taken from the CCU with the block's own PLL output gated,
   the BSP's "ccmu" clock source;
 - the reference resistor in the system control block: the board's own
-  resistor, or one calibration of the on-chip one.
+  resistor, or one calibration of the on-chip one;
+- the PHY power-up sequence: the controller reports a vendor PHY
+  (HDMI_CONFIG2_ID 0xfe), so dw-hdmi leaves the PHY to the glue, which
+  runs the DWC HDMI 2.0 TX PHY sequence of dw-hdmi and of the BSP
+  (dw_phy.c) itself.
 
 The pixel clock reaches the controller as the HDMI clock of TCON TV0 in
 VO1, whose rate follows the mode as on the other Allwinner SoCs.
 ---
  drivers/gpu/drm/sun4i/Kconfig          |  12 +
  drivers/gpu/drm/sun4i/Makefile         |   1 +
- drivers/gpu/drm/sun4i/sun60i_dw_hdmi.c | 465 +++++++++++++++++++++++++
- 3 files changed, 478 insertions(+)
+ drivers/gpu/drm/sun4i/sun60i_dw_hdmi.c | 579 +++++++++++++++++++++++++
+ 3 files changed, 592 insertions(+)
  create mode 100644 drivers/gpu/drm/sun4i/sun60i_dw_hdmi.c
 
 diff --git a/drivers/gpu/drm/sun4i/Kconfig b/drivers/gpu/drm/sun4i/Kconfig
@@ -61,10 +65,10 @@ index 4c4462fc0..88c2f6c55 100644
 +obj-$(CONFIG_DRM_SUN60I_DW_HDMI)	+= sun60i_dw_hdmi.o
 diff --git a/drivers/gpu/drm/sun4i/sun60i_dw_hdmi.c b/drivers/gpu/drm/sun4i/sun60i_dw_hdmi.c
 new file mode 100644
-index 000000000..e27c325de
+index 0000000000000000000000000000000000000000..868d75aa53fc2edbda284e6a20373007ea155738
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun60i_dw_hdmi.c
-@@ -0,0 +1,465 @@
+@@ -0,0 +1,579 @@
 +// SPDX-License-Identifier: GPL-2.0+
 +/*
 + * Allwinner A733 HDMI: a DesignWare HDMI 2.0 transmitter with a Synopsys
@@ -127,6 +131,22 @@ index 000000000..e27c325de
 +#define PHY_CURRCTRL			0x10
 +#define PHY_PLLDIVCTRL			0x11
 +#define PHY_TXTERM			0x19
++
++/*
++ * Registers of the controller that drive the PHY. The controller reports a
++ * vendor PHY (HDMI_CONFIG2_ID 0xfe), so dw-hdmi leaves the PHY to the glue;
++ * the sequence below is its own for the DWC HDMI 2.0 TX PHY, which is the
++ * BSP's (dw_phy.c, phy_snps.c): the PHY behind it is that one.
++ */
++#define CTRL_SIZE			0x8000
++#define HDMI_PHY_CONF0			0x3000
++#define  HDMI_PHY_CONF0_SVSRET		BIT(5)
++#define  HDMI_PHY_CONF0_SELDATAENPOL	BIT(1)
++#define  HDMI_PHY_CONF0_SELDIPIF	BIT(0)
++#define HDMI_PHY_STAT0			0x3004
++#define  HDMI_PHY_TX_PHY_LOCK		BIT(0)
++#define HDMI_MC_HEACPHY_RST		0x4007
++#define PHY_I2C_SLAVE_ADDR		0x69
 +
 +struct sun60i_hdmi_mpll {
 +	unsigned long	clock;	/* kHz */
@@ -207,6 +227,7 @@ index 000000000..e27c325de
 +	struct drm_bridge		*bridge;
 +	struct dw_hdmi_plat_data	plat_data;
 +	void __iomem			*top;
++	void __iomem			*ctrl;
 +	struct regmap			*sysctrl;
 +	struct clk			*clk_tmds;
 +	struct reset_control		*resets;
@@ -266,6 +287,97 @@ index 000000000..e27c325de
 +
 +	return 0;
 +}
++
++static void sun60i_hdmi_conf0_update(struct sun60i_dw_hdmi *hdmi, u8 mask,
++				     u8 val)
++{
++	u8 conf0 = readb(hdmi->ctrl + HDMI_PHY_CONF0);
++
++	writeb((conf0 & ~mask) | (val & mask), hdmi->ctrl + HDMI_PHY_CONF0);
++}
++
++static bool sun60i_hdmi_phy_locked(struct sun60i_dw_hdmi *hdmi)
++{
++	return readb(hdmi->ctrl + HDMI_PHY_STAT0) & HDMI_PHY_TX_PHY_LOCK;
++}
++
++static void sun60i_hdmi_phy_power_off(struct dw_hdmi *dw_hdmi,
++				      struct sun60i_dw_hdmi *hdmi)
++{
++	unsigned int i;
++
++	dw_hdmi_phy_gen2_txpwron(dw_hdmi, 0);
++
++	for (i = 0; i < 5 && sun60i_hdmi_phy_locked(hdmi); i++)
++		usleep_range(1000, 2000);
++	if (sun60i_hdmi_phy_locked(hdmi))
++		dev_warn(hdmi->dev, "PHY failed to power down\n");
++
++	dw_hdmi_phy_gen2_pddq(dw_hdmi, 1);
++}
++
++static int sun60i_hdmi_phy_init(struct dw_hdmi *dw_hdmi, void *data,
++				const struct drm_display_info *display,
++				const struct drm_display_mode *mode)
++{
++	struct sun60i_dw_hdmi *hdmi = data;
++	unsigned int i, pass;
++	int ret;
++
++	/* The PHY databook asks for the sequence twice, as dw-hdmi does */
++	for (pass = 0; pass < 2; pass++) {
++		sun60i_hdmi_conf0_update(hdmi, HDMI_PHY_CONF0_SELDATAENPOL |
++					 HDMI_PHY_CONF0_SELDIPIF,
++					 HDMI_PHY_CONF0_SELDATAENPOL);
++
++		sun60i_hdmi_phy_power_off(dw_hdmi, hdmi);
++
++		dw_hdmi_set_high_tmds_clock_ratio(dw_hdmi, display);
++
++		/* Leave the low power mode, as the BSP does: SVSRET low, high */
++		sun60i_hdmi_conf0_update(hdmi, HDMI_PHY_CONF0_SVSRET, 0);
++		udelay(5);
++		sun60i_hdmi_conf0_update(hdmi, HDMI_PHY_CONF0_SVSRET,
++					 HDMI_PHY_CONF0_SVSRET);
++
++		dw_hdmi_phy_gen2_reset(dw_hdmi);
++		writeb(1, hdmi->ctrl + HDMI_MC_HEACPHY_RST);
++		dw_hdmi_phy_i2c_set_addr(dw_hdmi, PHY_I2C_SLAVE_ADDR);
++
++		ret = sun60i_hdmi_configure_phy(dw_hdmi, hdmi,
++						mode->clock * 1000UL);
++		if (ret) {
++			dev_err(hdmi->dev, "PHY configuration failed (clock %d kHz)\n",
++				mode->clock);
++			return ret;
++		}
++
++		dw_hdmi_phy_gen2_txpwron(dw_hdmi, 1);
++		dw_hdmi_phy_gen2_pddq(dw_hdmi, 0);
++
++		for (i = 0; i < 5 && !sun60i_hdmi_phy_locked(hdmi); i++)
++			usleep_range(1000, 2000);
++		if (!sun60i_hdmi_phy_locked(hdmi)) {
++			dev_err(hdmi->dev, "PHY PLL failed to lock\n");
++			return -ETIMEDOUT;
++		}
++	}
++
++	return 0;
++}
++
++static void sun60i_hdmi_phy_disable(struct dw_hdmi *dw_hdmi, void *data)
++{
++	sun60i_hdmi_phy_power_off(dw_hdmi, data);
++}
++
++static const struct dw_hdmi_phy_ops sun60i_hdmi_phy_ops = {
++	.init		= sun60i_hdmi_phy_init,
++	.disable	= sun60i_hdmi_phy_disable,
++	.read_hpd	= dw_hdmi_phy_read_hpd,
++	.update_hpd	= dw_hdmi_phy_update_hpd,
++	.setup_hpd	= dw_hdmi_phy_setup_hpd,
++};
 +
 +static enum drm_mode_status
 +sun60i_hdmi_mode_valid(struct dw_hdmi *dw_hdmi, void *data,
@@ -416,6 +528,10 @@ index 000000000..e27c325de
 +	if (!hdmi->top)
 +		return -ENOMEM;
 +
++	hdmi->ctrl = devm_ioremap(dev, res->start, CTRL_SIZE);
++	if (!hdmi->ctrl)
++		return -ENOMEM;
++
 +	hdmi->sysctrl = syscon_regmap_lookup_by_phandle(dev->of_node,
 +							"allwinner,sram");
 +	if (IS_ERR(hdmi->sysctrl))
@@ -461,7 +577,9 @@ index 000000000..e27c325de
 +	sun60i_hdmi_top_init(hdmi);
 +
 +	plat_data->mode_valid = sun60i_hdmi_mode_valid;
-+	plat_data->configure_phy = sun60i_hdmi_configure_phy;
++	plat_data->phy_ops = &sun60i_hdmi_phy_ops;
++	plat_data->phy_name = "A733 HDMI 2.0 TX PHY";
++	plat_data->phy_data = hdmi;
 +	plat_data->use_drm_infoframe = true;
 +	plat_data->priv_data = hdmi;
 +
@@ -530,3 +648,6 @@ index 000000000..e27c325de
 +
 +MODULE_DESCRIPTION("Allwinner A733 DesignWare HDMI bridge");
 +MODULE_LICENSE("GPL");
+-- 
+2.56.1
+
