@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Sun, 20 Dec 2026 21:30:00 +0000
+Subject: [PATCH] wifi: aic: ignore the scan confirmation of an aborted scan
+
+When the host aborts a scan (a connect, the interface going down),
+rwnx_cfg80211_abort_scan() and rwnx_close() report it done to cfg80211,
+put the scan activity reference and clear scan_request. The firmware's
+SCANU_START_CFM can still arrive after that: rwnx_rx_scanu_start_cfm()
+then calls cfg80211_scan_done() with a NULL request and oopses in the
+bus receive thread, which leaves the driver deaf (seen on the board when
+NetworkManager connects during a scan). Return early when there is no
+scan request.
+---
+ aic8800_fdrv/rwnx_msg_rx.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/aic8800_fdrv/rwnx_msg_rx.c b/aic8800_fdrv/rwnx_msg_rx.c
+index eda5358..ac3c55a 100644
+--- a/aic8800_fdrv/rwnx_msg_rx.c
++++ b/aic8800_fdrv/rwnx_msg_rx.c
+@@ -686,6 +686,16 @@ static inline int rwnx_rx_scanu_start_cfm(struct rwnx_hw *rwnx_hw,
+ 
+ 	RWNX_DBG(RWNX_FN_ENTRY_STR);
+ 
++	/*
++	 * A scan aborted by the host (a connect, the interface going down)
++	 * has already been reported done and its activity reference put:
++	 * the firmware's confirmation can still arrive after that.
++	 */
++	if (!rwnx_hw->scan_request) {
++		rwnx_hw->scanning = 0;
++		return 0;
++	}
++
+ #ifdef CONFIG_AIC8800_SCHED_SCAN
+ 	if (rwnx_hw->scan_request && !rwnx_hw->is_sched_scan)
+ #endif // CONFIG_AIC8800_SCHED_SCAN
+-- 
+2.43.0
+

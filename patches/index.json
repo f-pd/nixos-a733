@@ -2776,6 +2776,12 @@
       "description": "media: cedrus: Drive the A733 engines through their binding"
     },
     {
+      "file": "a733-media-cedrus-fit-the-a733-encoder-buffers-and-decoder-mode.patch",
+      "layer": "optional",
+      "origin": "this repository",
+      "description": "media: cedrus: Fit the A733 encoder buffers and decoder mode"
+    },
+    {
       "file": "a733-arm64-dts-allwinner-a733-enable-the-video-encoder.patch",
       "layer": "optional",
       "origin": "this repository, after the A733 encoder of tcmichals/linux-cubie: https://github.com/tcmichals/linux-cubie/tree/a7a_remoteproc_camera_usb",
