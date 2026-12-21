@@ -56,7 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: nixos-a733
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -206,7 +206,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: nixos-a733
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -253,7 +253,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: nixos-a733
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -272,7 +272,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: nixos-a733
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
