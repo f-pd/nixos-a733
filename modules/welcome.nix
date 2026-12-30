@@ -4,7 +4,8 @@
 # then the hardware, the versions of what is installed, the network, the
 # services, the first boot instructions, refreshed while the prompt waits.
 # After the login the snowflake again (serial console, local console and
-# SSH). Also Tokyo Night colours, the starship prompt, the usual comfort
+# SSH); over SSH, where no prompt showed them, the rest of the screen and a
+# slogan too. Also Tokyo Night colours, the starship prompt, the usual comfort
 # tools and aliases, and a guided first login.
 #
 # First login: while root has an empty password, the login prompt makes root
@@ -338,7 +339,15 @@ in
         else
           export STARSHIP_CONFIG=${pkgs.starship}/share/starship/presets/plain-text-symbols.toml
         fi
-        ${if cfg.animation then "a733-info --logo" else "a733-info --logo-still"}
+        # SSH has no login prompt with the whole screen above it: show it
+        # here. Not again in each tmux window, nor for "ssh -t host command",
+        # which reads this too.
+        a733_screen=
+        case $- in
+          *i*) [ -n "$SSH_CONNECTION" ] && [ -z "$TMUX" ] && a733_screen=full ;;
+        esac
+        a733-info ${if cfg.animation then "--logo" else "--logo-still"} $a733_screen
+        unset a733_screen
         if [ -e /etc/a733-generic ]; then
           printf '\n  NOT DONE YET: this board is not set up and gets no updates. Run: a733-setup\n\n'
         fi

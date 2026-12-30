@@ -201,5 +201,20 @@ pkgs.testers.runNixOSTest {
     machine.succeed("nix-instantiate --store dummy:// --parse /etc/nixos/configuration.nix /etc/nixos/flake.nix")
     machine.succeed("systemctl is-active sshd.service", "grep -q me@laptop /home/ada/.ssh/authorized_keys")
     machine.fail("a733-info --issue | grep 'NOT DONE YET'")
+
+    # Over SSH, with no login prompt to show it, the whole screen comes after
+    # the login, a slogan last.
+    machine.succeed(
+        "ssh-keygen -q -t ed25519 -N ''' -f /root/key",
+        "cat /root/key.pub >> /home/ada/.ssh/authorized_keys",
+    )
+    screen = machine.succeed(
+        "echo exit | ssh -tt -i /root/key -o StrictHostKeyChecking=no ada@localhost"
+    )
+    for text in ["Hardware", "Software", "Network", "Services"]:
+        assert text in screen, screen
+    slogans = machine.succeed("cat $(sed -n 's/^SLOGANS=//p' $(command -v a733-info))").splitlines()
+    lines = [re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", line).strip() for line in screen.splitlines()]
+    assert set(lines) & set(slogans), screen
   '';
 }
