@@ -525,9 +525,10 @@ instructions() {
     printf '\n %s▌ First boot%s\n' "$YELLOW" "$R"
     printf '  %s1.%s Log in as %sroot%s. It has no password yet: none is asked.\n' "$YELLOW" "$R" "$B" "$R"
     printf '  %s2.%s Choose the root password when asked (type it twice).\n' "$YELLOW" "$R"
-    printf '  %s3.%s Say whether you see icons (Nerd Font), then create your own user:\n' "$YELLOW" "$R"
-    printf '     it can use %ssudo%s. Ctrl-C skips a question until the next root login.\n' "$B" "$R"
-    printf '  %s4.%s SSH starts once that is done: %sssh <user>@%s%s\n' "$YELLOW" "$R" "$B" "${ip:-<board address>}" "$R"
+    printf '  %s3.%s Say whether you see icons (Nerd Font), name the board, paste your SSH\n' "$YELLOW" "$R"
+    printf '     public key, then create your own user: it can use %ssudo%s. Ctrl-C skips\n' "$B" "$R"
+    printf '     a question until the next root login.\n'
+    printf '  %s4.%s SSH starts once that is done, with the key only: %sssh <user>@%s%s\n' "$YELLOW" "$R" "$B" "${ip:-<board address>}" "$R"
   else
     printf '\n  Log in with your user%s. %sa733-info%s shows this screen again.\n' \
       "${ip:+, here or with ssh <user>@$ip}" "$B" "$R"

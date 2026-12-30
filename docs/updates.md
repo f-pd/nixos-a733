@@ -76,8 +76,10 @@ every hour and at boot. Secrets are given as files, read when sending.
 
 ## The host flake
 
-The host configuration lives on the board, by default in `/etc/nixos`, as
-a flake whose `nixos-a733` input takes its nixpkgs from the host:
+The host configuration lives on the board, by default in `/etc/nixos`. The
+first login of the generic image writes one there, with the nixpkgs of
+nixos-a733 (`nixpkgs.follows = "nixos-a733/nixpkgs"`). A host can also bring
+its own, as a flake whose `nixos-a733` input takes its nixpkgs from the host:
 
 ```nix
 {
