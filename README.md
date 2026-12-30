@@ -227,9 +227,16 @@ The first login:
 
 - Log in as `root` on the serial console (or on HDMI, vendor image). Root has no password
   yet, so none is asked, and the login prompt makes you choose one. You are
-  then asked whether your terminal shows Nerd Font icons, and for the name
+  then asked whether your terminal shows Nerd Font icons, for the board's
+  hostname, for the SSH public key you will log in with, and for the name
   and the password of the main user, which can use `sudo`. Ctrl-C skips a
   question until the next root login.
+- The answers become the board's own flake in `/etc/nixos`: hostname, main
+  user with its key, SSH with keys only, unattended updates
+  (`docs/updates.md`). Its `nixpkgs` follows the one of nixos-a733, so the
+  kernel comes from the cache. Once the network is up the first login offers
+  to apply it, or later: `nixos-rebuild switch --flake /etc/nixos#<hostname>`.
+  The passwords stay on the board and never go into the flake.
 - With a Nerd Font, `eza` shows icons and the `starship` prompt uses its
   Tokyo Night preset; without, both stay plain text, as they always do on the
   HDMI console. To change the answer: `echo yes > /var/lib/a733-welcome/icons`
@@ -240,7 +247,7 @@ The first login:
   (or HDMI, vendor image), run `radio on` and confirm, then `nmtui` to join a network. The
   radio then stays on across reboots until `radio off`.
 - SSH starts once an account has a password, so not before the first login.
-  Root cannot log in over SSH with a password; the main user can.
+  It takes keys only: no password works over SSH, and root cannot log in.
 - After every login, SSH included: the snowflake and the system in short
   again, in as many colours as the terminal has (24-bit, 256 or 16).
   `hardware.a733.welcome.animation = false` keeps the snowflake still, here

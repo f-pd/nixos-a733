@@ -8,8 +8,11 @@
 # tools and aliases, and a guided first login.
 #
 # First login: while root has an empty password, the login prompt makes root
-# choose one. Root is then asked whether the terminal has a Nerd Font, and to
-# create the main user. SSH stays off until an account has a password.
+# choose one. Root is then asked whether the terminal has a Nerd Font, for
+# the hostname, for an SSH public key and to create the main user; then the
+# host's own flake is written to /etc/nixos and applied once the network is
+# up (modules/welcome-provision.sh). SSH takes keys only, never root, and
+# stays off until an account has a password.
 {
   config,
   lib,
@@ -30,6 +33,9 @@ let
   # The answer to the Nerd Font question: "yes" or "no".
   iconsFile = "/var/lib/a733-welcome/icons";
 
+  # Hostname, SSH key, main user and the host flake in /etc/nixos.
+  provision = pkgs.writeShellScript "a733-provision" (builtins.readFile ./welcome-provision.sh);
+
   # Run at every interactive root login. Each question is asked until it has
   # an answer, so it is safe to interrupt: it asks again at the next root
   # login, and the same user name picks up an account left half made.
@@ -45,20 +51,7 @@ let
       esac > ${iconsFile}
     fi
 
-    if ! awk -F: '
-      NR == FNR { if ($2 ~ /^\$/) set[$1]; next }
-      $3 >= 1000 && $3 < 30000 && ($1 in set) { found = 1 }
-      END { exit !found }
-    ' /etc/shadow /etc/passwd; then
-      echo
-      echo "Create your main user: it can use sudo. Ctrl-C skips this for now."
-      while :; do
-        read -r -p "User name: " name || exit 1
-        id -u "$name" > /dev/null 2>&1 || useradd -m -G wheel "$name" || continue
-        passwd "$name" && break
-      done
-      ${lib.optionalString config.services.openssh.enable "systemctl start sshd.service"}
-    fi
+    A733_STATE_VERSION=${config.system.stateVersion} ${provision}
   '';
 
   slogans = pkgs.writeText "a733-slogans" ''
@@ -346,6 +339,13 @@ in
           chage -d 0 root
         fi
       '';
+    };
+
+    # Keys only, and never root: the first login asks for the key.
+    services.openssh.settings = {
+      PasswordAuthentication = lib.mkDefault false;
+      KbdInteractiveAuthentication = lib.mkDefault false;
+      PermitRootLogin = lib.mkDefault "no";
     };
 
     # No SSH while no account has a password. The first login starts it.
