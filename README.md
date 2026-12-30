@@ -255,8 +255,9 @@ The first login:
   network.
 - SSH starts once an account has a password, so not before the first login.
   It takes keys only: no password works over SSH, and root cannot log in.
-- After every login, SSH included: the snowflake and the system in short
-  again, in as many colours as the terminal has (24-bit, 256 or 16).
+- After every login: the snowflake and the system in short again, in as many
+  colours as the terminal has (24-bit, 256 or 16). Over SSH, which has no
+  screen above its login prompt, the whole overview follows, and a slogan.
   `hardware.a733.welcome.animation = false` keeps the snowflake still, here
   and above the prompt. `fastfetch` is still there for a longer list.
 - Colours are Tokyo Night: the palette of the HDMI console, `btop` and

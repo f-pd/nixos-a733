@@ -6,6 +6,9 @@
 #                          instructions, as an agetty issue file, on stdout
 #   a733-info --logo       the header, its colours turning, left on screen
 #   a733-info --logo-still the same, still
+#   a733-info --logo full  the header, then the overview and a slogan, for a
+#                          login with no screen above its prompt (SSH); also
+#                          --logo-still full
 #   a733-info --new-slogan pick another slogan for the next --issue
 #   a733-info --intro TTY  the header of the issue file, its colours turning,
 #                          on TTY just before agetty prints it in place
@@ -171,7 +174,8 @@ side_text() {
   else
     ssh=$(off "$(systemctl is-active sshd.service 2> /dev/null)")
   fi
-  sl=$(slogan_text)
+  # With FULL the slogan closes the screen instead.
+  [ "$FULL" = yes ] || sl=$(slogan_text)
   SIDE=(
     ""
     "$B$NIXOS_RELEASE$R"
@@ -230,6 +234,8 @@ NL=$'\n'
 WIDE=yes
 # The header with the snowflake is shown above the overview.
 HEADER=no
+# The overview and a slogan follow the header after a login.
+FULL=no
 
 # ---------------------------------------------------------------- facts
 
@@ -615,6 +621,7 @@ case ${1:-} in
     ;;
   --logo | --logo-still)
     # After a login, in as many colours as the terminal has.
+    [ "${2:-}" = full ] && FULL=yes
     prepare "$(colour_mode)"
     echo
     if [ "$1" = --logo ]; then
@@ -622,7 +629,16 @@ case ${1:-} in
     else
       header 0
     fi
-    printf '  %sa733-info%s hardware, versions, network and services\n\n' "$B" "$R"
+    if [ "$FULL" = yes ]; then
+      [ "$WIDE" = yes ] && HEADER=yes
+      overview
+      tips
+      # Last, where it is still in sight on a short terminal. A new one at
+      # each login: the cached one belongs to the login prompts.
+      printf '\n  %s%s%s\n\n' "$MAGENTA" "$(shuf -n 1 "$SLOGANS")" "$R"
+    else
+      printf '  %sa733-info%s hardware, versions, network and services\n\n' "$B" "$R"
+    fi
     ;;
   "" | --info)
     overview
@@ -630,7 +646,7 @@ case ${1:-} in
     echo
     ;;
   *)
-    echo "usage: a733-info [--issue | --logo | --logo-still | --new-slogan | --intro TTY]" >&2
+    echo "usage: a733-info [--issue | --logo [full] | --logo-still [full] | --new-slogan | --intro TTY]" >&2
     exit 1
     ;;
 esac
