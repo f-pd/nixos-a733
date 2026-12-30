@@ -172,6 +172,10 @@ jobs:
       - name: Boot the kernel in QEMU
         run: nix build -L .#checks.aarch64-linux.kernel-boot --option extra-system-features nixos-test
 
+      # In the cache, a board finds it ready at its first login.
+      - name: Build what the first login switches to
+        run: nix build -L .#checks.aarch64-linux.first-login-host
+
       # The image holds the firmware with the PHY training firmware in it:
       # it is built to prove that it builds, and is neither cached (push
       # filter) nor uploaded.
@@ -263,6 +267,19 @@ jobs:
       - name: Build manufacturer U-Boot
         run: nix build -L .#packages.aarch64-linux.boot-vendor.uboot
 
+  # The first login typed from start to end in a VM, on the runners with KVM:
+  # an image that cannot be set up is not released.
+  first-login:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+        with:
+          enable_kvm: true
+      - name: Go through the first login
+        run: nix build -L .#checks.x86_64-linux.first-login --option extra-system-features "nixos-test kvm"
+
   # Phase 3: manufacturer kernel, U-Boot and boot blobs. The image is kept as a
   # workflow artifact, ready to write to an SD card.
   vendor:
@@ -312,7 +329,7 @@ jobs:
   # one release candidate issue (ci/rc.sh) with every report in it; a build
   # cancelled by a newer push ends with none.
   release-gate:
-    needs: [plan, mainline, firmware, vendor-uboot, vendor]
+    needs: [plan, mainline, firmware, first-login, vendor-uboot, vendor]
     if: always() && github.ref_name == 'develop'
     runs-on: ubuntu-24.04-arm
     permissions:

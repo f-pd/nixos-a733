@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Wed, 30 Dec 2026 18:15:00 +0100
+Subject: [PATCH] soc: sunxi: sram: Give the A733 NPU its SRAM
+
+Bit 1 of the SRAM control register 2 (SYS_CFG + 0x8) maps the 512 KiB
+SRAM of the NPU to the CPU, for the boot ROM. It is set after reset, and
+every convolution then hangs the NPU, while an empty job completes.
+
+The vendor's U-Boot clears the bit (sunxi_set_sramc_mode() in
+board_sun60iw2.c of orangepi-xunlong/u-boot-orangepi). Clear it here, so
+that it does not depend on the boot loader.
+
+Tested on the Orange Pi Zero 3W by clearing the bit in a running system:
+the same convolution hangs before and completes after, and 6000 runs of
+MobileNet v1 go through without a hang.
+---
+
+--- a/drivers/soc/sunxi/sunxi_sram.c
++++ b/drivers/soc/sunxi/sunxi_sram.c
+@@ -330,6 +330,7 @@
+ 	bool has_ldo_ctrl;
+ 	bool has_ths_offset;
+ 	bool has_rescal;
++	bool has_npu_sram;
+ };
+ 
+ static const struct sunxi_sramc_variant sun4i_a10_sramc_variant = {
+@@ -360,9 +361,12 @@
+ 
+ static const struct sunxi_sramc_variant sun60i_a733_sramc_variant = {
+ 	.has_rescal = true,
++	.has_npu_sram = true,
+ };
+ 
+ #define SUNXI_SRAM_THS_OFFSET_REG	0x0
++#define SUNXI_SRAM_CTRL_REG2		0x8
++#define SUNXI_SRAM_CTRL_REG2_NPU_TO_CPU	BIT(1)
+ #define SUNXI_SRAM_EMAC_CLOCK_REG	0x30
+ #define SUNXI_SYS_LDO_CTRL_REG		0x150
+ #define SUNXI_SYS_RESCAL_CTRL_REG	0x160
+@@ -447,6 +451,15 @@
+ 			return ret;
+ 	}
+ 
++	/*
++	 * The boot ROM uses the NPU's SRAM and leaves it mapped to the CPU, and
++	 * without it every convolution hangs the NPU.
++	 */
++	if (variant->has_npu_sram)
++		writel(readl(base + SUNXI_SRAM_CTRL_REG2) &
++		       ~SUNXI_SRAM_CTRL_REG2_NPU_TO_CPU,
++		       base + SUNXI_SRAM_CTRL_REG2);
++
+ 	of_platform_populate(dev->of_node, NULL, NULL, dev);
+ 
+ 	debugfs_create_file("sram", 0444, NULL, NULL, &sunxi_sram_fops);

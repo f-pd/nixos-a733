@@ -2788,6 +2788,18 @@
       "description": "arm64: dts: allwinner: a733: Enable the video encoder"
     },
     {
+      "file": "a733-soc-sunxi-sram-give-the-a733-npu-its-sram.patch",
+      "layer": "optional",
+      "origin": "this repository, after the vendor U-Boot: https://github.com/orangepi-xunlong/u-boot-orangepi/blob/v2018.05-sun60iw2/arch/arm/mach-sunxi/board_sun60iw2.c",
+      "description": "soc: sunxi: sram: Give the A733 NPU its SRAM"
+    },
+    {
+      "file": "a733-arm64-dts-allwinner-a733-run-the-npu-at-a-rate-its-supply-allows.patch",
+      "layer": "optional",
+      "origin": "this repository, after the vendor kernel: https://github.com/orangepi-xunlong/linux-orangepi/blob/orange-pi-6.6-sun60iw2/bsp/configs/linux-6.6/sun60iw2p1-cpu-vf.dtsi",
+      "description": "arm64: dts: allwinner: a733: Run the NPU at a rate its supply allows"
+    },
+    {
       "file": "zero3w-dt-bindings-arm-sunxi-add-the-xunlong-orange-pi-zero-3w.patch",
       "layer": "board",
       "origin": "this repository",

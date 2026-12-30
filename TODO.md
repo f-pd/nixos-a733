@@ -41,11 +41,12 @@ Still open:
   the end of a buffer that goes unnoticed without an IOMMU, where the
   encoder was brought up. `V4L2_CID_MPEG_VIDEO_HEADER_MODE` is missing,
   so FFmpeg only writes raw streams.
-- NPU: Teflon crashes when it loads. The right answer noted in this test was
-  the CPU's: the benchmark stopped at the crash without a word. Mesa 26.3 does
-  not know this core, which also made OpenGL pick it over the GPU. Three
-  later Mesa commits are in `gpu/mesa/`; run `a733-bench` again: it must end
-  with `npu: ok` and glmark2 must name the PowerVR.
+- NPU: Teflon crashed when it loaded, then every convolution hung. Fixed on a
+  running 7.3.9-r20: the SRAM of the NPU was still mapped to the CPU, and Mesa
+  lacked the fixes for this core (`gpu/mesa/npu/`). MobileNet v1 then gave the
+  right class in 6.6 ms at 840 MHz (CPU 32 ms), 6000 runs without a hang. Run
+  `a733-bench` again: it must end with `npu: ok` and glmark2 must name the
+  PowerVR; note the time at the 480 MHz the device tree now asks for.
 - OpenCL: Rusticl on Zink aborts (`Missing context feature
   set_global_binding`), `clinfo` crashes.
 - microSD card detect (PF6): it saw the card in this test, but at another
@@ -127,8 +128,11 @@ gitlab.freedesktop.org). The NPU runs through etnaviv and Mesa's Teflon.
 The generic image has `a733-bench` and `a733-npu-bench`
 (`modules/bench.nix`, TensorFlow Lite built from source in `npu/`).
 
-The GPU works on the board (see the test of 7.3.9-r9), the NPU has yet to give
-its first answer. To do: OpenCL through Rusticl, which aborts; check the
+The GPU works on the board (see the test of 7.3.9-r9), and so does the NPU. Its
+convolutions match exact arithmetic byte for byte (27 layers of MobileNet v1);
+the CPU's rounding is off by up to 1 per layer, so the two scores differ a
+little and `a733-npu-bench` compares the first class. To do: the NPU's other
+operating points, which need its speed bin and a higher VDD-SYS; OpenCL through Rusticl, which aborts; check the
 firmware hash from gitlab.freedesktop.org.
 
 ## Unattended updates: test on the board

@@ -30,7 +30,7 @@ modules below from its own flake and builds its own image.
 [![build](https://img.shields.io/github/actions/workflow/status/f-pd/nixos-a733/build.yml?branch=develop&label=develop%20build)](https://github.com/f-pd/nixos-a733/actions/workflows/build.yml)
 
 <!-- versions:start -->
-nixos-a733 **7.3.9-r20**. These tables are written by `ci/readme-versions.py`
+nixos-a733 **7.3.9-r21**. These tables are written by `ci/readme-versions.py`
 from the files that pin each component, so they always match the branch they
 are on: on `main` the latest release, on
 [`develop`](https://github.com/f-pd/nixos-a733/blob/develop/README.md#builds) what the
@@ -44,7 +44,7 @@ Runs on the Orange Pi Zero 3W. Published under Releases.
 |-----------|---------|--------|
 | NixOS (nixpkgs) | `nixos-26.11` of 2026-12-29 | [`2b3e32f`](https://github.com/NixOS/nixpkgs/commit/2b3e32f383b898dd2d63f0133062d3f176925674) |
 | Linux, latest stable | [7.3.9](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.9) | kernel.org, `kernel/version.json`, moved nightly by `kernel-bump` |
-| A733 patches | 244 base, 158 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
+| A733 patches | 244 base, 160 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
 | TF-A | [`3d425f4`](https://github.com/TrustedFirmware-A/trusted-firmware-a/commit/3d425f4f459820a44d24b23464dbc09d6baab7bb) + 18 patches | [`TrustedFirmware-A/trusted-firmware-a`](https://github.com/TrustedFirmware-A/trusted-firmware-a/tree/master) `master` |
 | U-Boot | [`d79733d`](https://github.com/radxa/u-boot/commit/d79733d67cc54120a7897f7dba9cb84611acfb4c) + 11 patches | [`radxa/u-boot`](https://github.com/radxa/u-boot/tree/u-boot-dlan17) `u-boot-dlan17` |
 | Wi-Fi/BT driver (AIC8800D80) | RFC v3 @ [`c4a462f`](https://github.com/tcmichals/cubie-a5e/commit/c4a462f440769905c49ee48abb241afec39bbf7a) + 6 patches | [`tcmichals/cubie-a5e`](https://github.com/tcmichals/cubie-a5e/tree/c4a462f440769905c49ee48abb241afec39bbf7a/aic8800-rfcv3) `aic8800-rfcv3` |
@@ -172,11 +172,11 @@ Ready SD images are on the
 <!-- download:start -->
 ```
 # mainline
-sha256sum -c nixos-a733-v7.3.9-r20.img.zst.sha256
-zstd -dc nixos-a733-v7.3.9-r20.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-v7.3.9-r21.img.zst.sha256
+zstd -dc nixos-a733-v7.3.9-r21.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 # or vendor
-sha256sum -c nixos-a733-vendor-v7.3.9-r20.img.zst.sha256
-zstd -dc nixos-a733-vendor-v7.3.9-r20.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+sha256sum -c nixos-a733-vendor-v7.3.9-r21.img.zst.sha256
+zstd -dc nixos-a733-vendor-v7.3.9-r21.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 <!-- download:end -->
 
@@ -233,19 +233,26 @@ The first login:
   question until the next root login.
 - The answers become the board's own flake in `/etc/nixos`: hostname, main
   user with its key, SSH with keys only, unattended updates
-  (`docs/updates.md`). Its `nixpkgs` follows the one of nixos-a733, so the
-  kernel comes from the cache. Once the network is up the first login offers
-  to apply it, or later: `nixos-rebuild switch --flake /etc/nixos#<hostname>`.
-  The passwords stay on the board and never go into the flake.
+  (`docs/updates.md`), the benchmarks (`modules/welcome-host`). Its `nixpkgs`
+  follows the one of nixos-a733, so the kernel comes from the cache. The
+  passwords stay on the board and never go into the flake.
+- The board then needs the internet. With no network it offers to join a
+  Wi-Fi network: it asks whether the antenna is connected, turns the radio
+  on, lists the networks and asks for the password. A USB Ethernet adapter
+  works too. It then downloads the latest release and switches to the new
+  configuration, which takes several minutes, and says `DONE`.
+- Interrupted, offline or failed: the board says `NOT DONE YET`, there and on
+  the login screen. `a733-setup` goes on from where it stopped, after a
+  reboot too, without asking again what it already knows.
 - With a Nerd Font, `eza` shows icons and the `starship` prompt uses its
   Tokyo Night preset; without, both stay plain text, as they always do on the
   HDMI console. To change the answer: `echo yes > /var/lib/a733-welcome/icons`
   (or `no`), then log in again.
 - Wi-Fi and Bluetooth are off: they share the antenna, and transmitting
-  without it can burn the radio's amplifiers. The board has no Ethernet, so
-  the welcome screen says so. Connect the antenna, log in on the serial console
-  (or HDMI, vendor image), run `radio on` and confirm, then `nmtui` to join a network. The
-  radio then stays on across reboots until `radio off`.
+  without it can burn the radio's amplifiers. Connect the antenna before you
+  confirm it at the first login. The radio then stays on across reboots until
+  `radio off`; `radio on` asks about the antenna again. `nmtui` joins another
+  network.
 - SSH starts once an account has a password, so not before the first login.
   It takes keys only: no password works over SSH, and root cannot log in.
 - After every login, SSH included: the snowflake and the system in short
