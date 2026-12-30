@@ -13,6 +13,8 @@ let
   cfg = config.hardware.a733;
   mainline = !(cfg.vendor.enable or false);
 
+  mesa = config.hardware.graphics.package;
+
   tflite = pkgs.callPackage ../npu/tflite.nix { };
 
   # MobileNet v1 1.0 224, 8-bit quantized: the model Mesa's Teflon is
@@ -25,12 +27,14 @@ let
 
   npuBench = pkgs.writeShellApplication {
     name = "a733-npu-bench";
+    # A crash of the delegate is a result to report, not the end of the run.
+    bashOptions = [ "nounset" ];
     runtimeInputs = [ tflite ];
     runtimeEnv = {
       A733_BENCH_MODEL = "${mobilenet}/mobilenet_v1_1.0_224_quant.tflite";
       A733_BENCH_LABELS = "${mobilenet}/labels_mobilenet_quant_v1_224.txt";
       A733_BENCH_IMAGE = "${tflite}/share/tflite/grace_hopper.bmp";
-      A733_BENCH_DELEGATE = "${pkgs.mesa}/lib/libteflon.so";
+      A733_BENCH_DELEGATE = "${mesa}/lib/libteflon.so";
     };
     text = builtins.readFile ../tools/a733-npu-bench.sh;
   };
@@ -80,6 +84,6 @@ in
     environment.systemPackages = [ bench ] ++ lib.optional mainline npuBench;
 
     # Rusticl, Mesa's OpenCL, for clinfo and clpeak.
-    hardware.graphics.extraPackages = lib.mkIf (mainline && cfg.gpu.enable) [ pkgs.mesa.opencl ];
+    hardware.graphics.extraPackages = lib.mkIf (mainline && cfg.gpu.enable) [ mesa.opencl ];
   };
 }

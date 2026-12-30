@@ -89,6 +89,8 @@
         aic8800-firmware = pkgs.callPackage ./aic8800/firmware.nix { };
         # PowerVR BXM-4-64 firmware for the mainline powervr driver.
         powervr-firmware = pkgs.callPackage ./gpu/firmware.nix { };
+        # Mesa that knows the A733's NPU.
+        mesa = pkgs.callPackage ./gpu/mesa { };
         # TensorFlow Lite benchmark_model and label_image, for the NPU.
         tflite = pkgs.callPackage ./npu/tflite.nix { };
 
