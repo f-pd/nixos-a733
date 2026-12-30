@@ -68,14 +68,14 @@
         modules = [
           { nixpkgs.hostPlatform = system; }
           self.nixosModules.default
-          (import (
-            builtins.toFile "configuration.nix" (
-              builtins.replaceStrings
-                [ "@host@" "@user@" "@key@" "@stateVersion@" ]
-                [ "sample" "sample" "ssh-ed25519 AAAA sample" lib.trivial.release ]
-                (builtins.readFile ./modules/welcome-host/configuration.nix)
-            )
-          ))
+          # The template as it is, with the answers over its placeholders:
+          # filled in as a file, "nix flake check --no-build" could not read it.
+          ./modules/welcome-host/configuration.nix
+          {
+            networking.hostName = lib.mkForce "sample";
+            users.users."@user@".name = "sample";
+            system.stateVersion = lib.mkForce lib.trivial.release;
+          }
         ];
       };
 
