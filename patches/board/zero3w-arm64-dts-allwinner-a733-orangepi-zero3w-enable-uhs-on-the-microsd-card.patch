@@ -17,9 +17,9 @@ diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts b/arc
 index fd60f4d80..abaa8c318 100644
 --- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-zero3w.dts
-@@ -241,14 +241,21 @@ &gpu {
-  * sheet 12 only pulls the pin down, so the pin needs its pull-up, as in
-  * the vendor device tree.
+@@ -240,14 +240,21 @@ &gpu {
+  * no switch. Card detect on PF6 (low with a card) never reports a card to
+  * the kernel on the board, so the slot is polled, as U-Boot does.
   *
 - * Kept at 3.3 V signalling: bank PF can run at 1.8 V from CLDO5, which the
 - * UHS modes need, but that is not described yet.
@@ -32,7 +32,7 @@ index fd60f4d80..abaa8c318 100644
 +	pinctrl-1 = <&mmc0_3v3_pins>, <&mmc0_clk_pin>;
 +	pinctrl-2 = <&mmc0_1v8_pins>, <&mmc0_clk_pin>;
  	vmmc-supply = <&reg_dcdc1>;
- 	cd-gpios = <&pio 5 6 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>; /* PF6 */
+ 	broken-cd;
  	bus-width = <4>;
  	no-sdio;
 +	sd-uhs-sdr50;
@@ -41,7 +41,7 @@ index fd60f4d80..abaa8c318 100644
  	status = "okay";
  };
  
-@@ -288,7 +295,7 @@ &pio {
+@@ -287,7 +294,7 @@ &pio {
  	vcc-pc-supply = <&reg_dcdc8>;
  	vcc-pd-supply = <&reg_swout2>;
  	vcc-pe-supply = <&reg_swout2>;
@@ -50,7 +50,7 @@ index fd60f4d80..abaa8c318 100644
  	vcc-pg-supply = <&reg_dcdc8>;
  	vcc-ph-supply = <&reg_dcdc8>;
  	vcc-pj-supply = <&reg_dcdc8>;
-@@ -371,6 +378,17 @@ reg_dcdc5: dcdc5 {
+@@ -370,6 +377,17 @@ reg_dcdc5: dcdc5 {
  				regulator-always-on;
  			};
  
