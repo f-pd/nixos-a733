@@ -124,26 +124,28 @@ nix_args() {
   printf '%s\n' "${args[@]}"
 }
 
-toplevel_attr() {
-  echo "$A733_UPDATE_FLAKE#nixosConfigurations.\"$A733_UPDATE_HOST\".config.system.build.toplevel"
+config_attr() {
+  echo "$A733_UPDATE_FLAKE#nixosConfigurations.\"$A733_UPDATE_HOST\".config"
 }
 
-# Builds that would run here: the configuration's own files are fine, a
-# kernel means the cache does not have this release yet.
+# Builds that would run here: the configuration's own files are fine, the
+# kernel means the cache does not have this release yet. Looked for by its
+# derivation: a host also builds small ones named after the kernel, such as
+# its initrd and its module tree. When this cannot tell, the build does.
 needs_kernel_build() {
-  local dir=$1
+  local dir=$1 kernel plan
   local -a args
   mapfile -t args < <(nix_args "$dir")
-  nix build --dry-run --no-link "${args[@]}" "$(toplevel_attr)" 2>&1 |
-    sed -n '/will be built/,/will be fetched/p' |
-    grep -q -E -- '-linux-[0-9][^/]*\.drv$'
+  kernel=$(nix eval --raw "${args[@]}" "$(config_attr).boot.kernelPackages.kernel.drvPath") || return 1
+  plan=$(nix build --dry-run --no-link "${args[@]}" "$(config_attr).system.build.toplevel" 2>&1) || return 1
+  sed -n '/will be built/,/will be fetched/p' <<< "$plan" | grep -F -- "$kernel" > /dev/null
 }
 
 build() {
   local dir=$1
   local -a args
   mapfile -t args < <(nix_args "$dir")
-  nix build --no-link --print-out-paths "${args[@]}" "$(toplevel_attr)"
+  nix build --no-link --print-out-paths "${args[@]}" "$(config_attr).system.build.toplevel"
 }
 
 # ----------------------------------------------------------- health check
