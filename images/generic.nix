@@ -1,7 +1,8 @@
 # Generic image: boots to a root login on the serial console. The first login
 # sets the root password and creates the main user (modules/welcome.nix); SSH
-# starts after that. Meant for first boot and for anyone with an A733 board;
-# real hosts build their own image from their own config.
+# starts after that. The first login then switches the board to a configuration
+# of its own, modules/welcome-host: what is turned on here belongs there too,
+# and checks.first-login-host compares the two.
 { lib, ... }:
 {
   networking.hostName = "nixos-a733";
@@ -21,6 +22,31 @@
   hardware.a733.welcome.enable = true;
 
   services.openssh.enable = true;
+
+  # Tells the first login that the board does not run a configuration of its
+  # own yet (modules/welcome-provision.sh).
+  environment.etc."a733-generic".text = "";
+
+  # The name given at the first login, until the board runs a configuration
+  # that sets it: activation puts the image's own back at every boot, and
+  # systemd-hostnamed would read it from /etc/static.
+  systemd.services.a733-hostname = {
+    description = "Use the hostname chosen at the first login";
+    wantedBy = [ "multi-user.target" ];
+    before = [
+      "NetworkManager.service"
+      "systemd-hostnamed.service"
+      "systemd-user-sessions.service"
+    ];
+    unitConfig.ConditionPathExists = "/var/lib/a733-welcome/hostname";
+    serviceConfig.Type = "oneshot";
+    script = ''
+      rm -f /etc/hostname
+      cp /var/lib/a733-welcome/hostname /etc/hostname
+      cat /etc/hostname > /proc/sys/kernel/hostname
+    '';
+  };
+  systemd.services.systemd-hostnamed.environment.SYSTEMD_ETC_HOSTNAME = lib.mkForce "/etc/hostname";
 
   documentation.enable = false;
 

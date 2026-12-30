@@ -62,6 +62,23 @@
         ];
       };
 
+      # What the first login of the generic image switches to, with sample
+      # answers: built by CI, so that a board finds it in the cache.
+      nixosConfigurations.first-login = lib.nixosSystem {
+        modules = [
+          { nixpkgs.hostPlatform = system; }
+          self.nixosModules.default
+          (import (
+            builtins.toFile "configuration.nix" (
+              builtins.replaceStrings
+                [ "@host@" "@user@" "@key@" "@stateVersion@" ]
+                [ "sample" "sample" "ssh-ed25519 AAAA sample" lib.trivial.release ]
+                (builtins.readFile ./modules/welcome-host/configuration.nix)
+            )
+          ))
+        ];
+      };
+
       # Phase 3: the same image on the manufacturer's kernel and boot chain.
       nixosConfigurations.generic-vendor = lib.nixosSystem {
         modules = [
@@ -129,9 +146,25 @@
 
       # Release gates that need more than a build: CI runs them on every
       # build of develop before promoting it to main.
-      checks.${system}.kernel-boot = import ./kernel/boot-test.nix {
-        inherit pkgs;
-        kernel = self.packages.${system}.kernel;
+      checks.${system} = {
+        kernel-boot = import ./kernel/boot-test.nix {
+          inherit pkgs;
+          kernel = self.packages.${system}.kernel;
+        };
+        first-login = import ./modules/welcome-test.nix { inherit pkgs; };
+
+        # The first login must not lose a program or a service of the image.
+        first-login-host =
+          let
+            host = self.nixosConfigurations.first-login.config;
+            names = c: map lib.getName c.environment.systemPackages ++ lib.attrNames c.systemd.services;
+            lost = lib.subtractLists (names host ++ [ "a733-hostname" ]) (names generic);
+          in
+          lib.throwIf (lost != [ ]) "modules/welcome-host lacks what images/generic.nix has: ${toString lost}"
+            host.system.build.toplevel;
+      };
+      checks.x86_64-linux.first-login = import ./modules/welcome-test.nix {
+        pkgs = nixpkgs.legacyPackages.x86_64-linux;
       };
 
       formatter.${system} = pkgs.nixfmt-tree;

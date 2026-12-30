@@ -233,19 +233,26 @@ The first login:
   question until the next root login.
 - The answers become the board's own flake in `/etc/nixos`: hostname, main
   user with its key, SSH with keys only, unattended updates
-  (`docs/updates.md`). Its `nixpkgs` follows the one of nixos-a733, so the
-  kernel comes from the cache. Once the network is up the first login offers
-  to apply it, or later: `nixos-rebuild switch --flake /etc/nixos#<hostname>`.
-  The passwords stay on the board and never go into the flake.
+  (`docs/updates.md`), the benchmarks (`modules/welcome-host`). Its `nixpkgs`
+  follows the one of nixos-a733, so the kernel comes from the cache. The
+  passwords stay on the board and never go into the flake.
+- The board then needs the internet. With no network it offers to join a
+  Wi-Fi network: it asks whether the antenna is connected, turns the radio
+  on, lists the networks and asks for the password. A USB Ethernet adapter
+  works too. It then downloads the latest release and switches to the new
+  configuration, which takes several minutes, and says `DONE`.
+- Interrupted, offline or failed: the board says `NOT DONE YET`, there and on
+  the login screen. `a733-setup` goes on from where it stopped, after a
+  reboot too, without asking again what it already knows.
 - With a Nerd Font, `eza` shows icons and the `starship` prompt uses its
   Tokyo Night preset; without, both stay plain text, as they always do on the
   HDMI console. To change the answer: `echo yes > /var/lib/a733-welcome/icons`
   (or `no`), then log in again.
 - Wi-Fi and Bluetooth are off: they share the antenna, and transmitting
-  without it can burn the radio's amplifiers. The board has no Ethernet, so
-  the welcome screen says so. Connect the antenna, log in on the serial console
-  (or HDMI, vendor image), run `radio on` and confirm, then `nmtui` to join a network. The
-  radio then stays on across reboots until `radio off`.
+  without it can burn the radio's amplifiers. Connect the antenna before you
+  confirm it at the first login. The radio then stays on across reboots until
+  `radio off`; `radio on` asks about the antenna again. `nmtui` joins another
+  network.
 - SSH starts once an account has a password, so not before the first login.
   It takes keys only: no password works over SSH, and root cannot log in.
 - After every login, SSH included: the snowflake and the system in short

@@ -10,8 +10,9 @@
 # First login: while root has an empty password, the login prompt makes root
 # choose one. Root is then asked whether the terminal has a Nerd Font, for
 # the hostname, for an SSH public key and to create the main user; then the
-# host's own flake is written to /etc/nixos and applied once the network is
-# up (modules/welcome-provision.sh). SSH takes keys only, never root, and
+# host's own flake is written to /etc/nixos, the board joins a network and
+# switches to it (modules/welcome-provision.sh). a733-setup goes on from where
+# that stopped. SSH takes keys only, never root, and
 # stays off until an account has a password.
 {
   config,
@@ -34,7 +35,24 @@ let
   iconsFile = "/var/lib/a733-welcome/icons";
 
   # Hostname, SSH key, main user and the host flake in /etc/nixos.
-  provision = pkgs.writeShellScript "a733-provision" (builtins.readFile ./welcome-provision.sh);
+  provision = pkgs.writeShellScript "a733-provision" (
+    ''
+      A733_STATE_VERSION=${config.system.stateVersion}
+      A733_VENDOR=${lib.boolToString (hw.vendor.enable or false)}
+      A733_HOST_TEMPLATE=${./welcome-host}
+    ''
+    + builtins.readFile ./welcome-provision.sh
+  );
+
+  # The first login again, from any account that can use sudo.
+  setup = pkgs.writeShellScriptBin "a733-setup" ''
+    [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+    if [ ! -e /etc/a733-generic ]; then
+      echo "This board is already set up. Its configuration is in /etc/nixos."
+      exit 0
+    fi
+    exec ${provision}
+  '';
 
   # Run at every interactive root login. Each question is asked until it has
   # an answer, so it is safe to interrupt: it asks again at the next root
@@ -51,7 +69,7 @@ let
       esac > ${iconsFile}
     fi
 
-    A733_STATE_VERSION=${config.system.stateVersion} ${provision}
+    ${provision}
   '';
 
   slogans = pkgs.writeText "a733-slogans" ''
@@ -180,6 +198,7 @@ in
   config = lib.mkIf cfg.enable {
     environment.systemPackages = with pkgs; [
       info
+      setup
       fastfetch
       btop
       eza
@@ -320,6 +339,9 @@ in
           export STARSHIP_CONFIG=${pkgs.starship}/share/starship/presets/plain-text-symbols.toml
         fi
         ${if cfg.animation then "a733-info --logo" else "a733-info --logo-still"}
+        if [ -e /etc/a733-generic ]; then
+          printf '\n  NOT DONE YET: this board is not set up and gets no updates. Run: a733-setup\n\n'
+        fi
       fi
     '';
 

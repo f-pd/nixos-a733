@@ -415,7 +415,14 @@ software() {
 network() {
   section Network
   local any=no dir i kind state addr ssid
-  [ "$HEADER" = yes ] || row Hostname "$(cat /proc/sys/kernel/hostname)"
+  local running configured
+  running=$(cat /proc/sys/kernel/hostname)
+  configured=$(cat /etc/hostname 2> /dev/null || true)
+  if [ ! -e /etc/a733-generic ] && [ -n "$configured" ] && [ "$running" != "$configured" ]; then
+    row Hostname "$(bad "$running, but the configuration says $configured: reboot to use it")"
+  elif [ "$HEADER" != yes ]; then
+    row Hostname "$running"
+  fi
   for dir in /sys/class/net/*; do
     i=${dir##*/}
     [ "$i" = lo ] && continue
@@ -528,7 +535,13 @@ instructions() {
     printf '  %s3.%s Say whether you see icons (Nerd Font), name the board, paste your SSH\n' "$YELLOW" "$R"
     printf '     public key, then create your own user: it can use %ssudo%s. Ctrl-C skips\n' "$B" "$R"
     printf '     a question until the next root login.\n'
-    printf '  %s4.%s SSH starts once that is done, with the key only: %sssh <user>@%s%s\n' "$YELLOW" "$R" "$B" "${ip:-<board address>}" "$R"
+    printf '  %s4.%s Join a Wi-Fi network when asked, or plug in a USB Ethernet adapter. The\n' "$YELLOW" "$R"
+    printf '     board then downloads its own system and says %sDONE%s.\n' "$B" "$R"
+    printf '  %s5.%s SSH takes the key only: %sssh <user>@%s%s\n' "$YELLOW" "$R" "$B" "${ip:-<board address>}" "$R"
+  elif [ -e /etc/a733-generic ]; then
+    printf '\n %s▌ NOT DONE YET%s\n' "$YELLOW" "$R"
+    printf '  This board is not set up and gets no updates. Log in and run %sa733-setup%s:\n' "$B" "$R"
+    printf '  it goes on from where the first login stopped.\n'
   else
     printf '\n  Log in with your user%s. %sa733-info%s shows this screen again.\n' \
       "${ip:+, here or with ssh <user>@$ip}" "$B" "$R"
