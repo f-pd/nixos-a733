@@ -14,8 +14,7 @@ SDR104 at 150 MHz and 1.8 V, card detect sees the card; the CPUs over
 all their points and the DSU between 780 and 910 MHz under a full load
 for 60 s, no hang, 55.7 °C at most; the fan (pwm-fan, comes on by
 itself); the GPU (Vulkan 1.2, vkmark 567, OpenGL ES 3.1 through Zink);
-the NPU (MobileNet through Teflon, right answer); Wi-Fi and Bluetooth
-(scan, association, hci0 up); NVMe behind PCIe Gen3 x1, about
+Wi-Fi and Bluetooth (scan, association, hci0 up); NVMe behind PCIe Gen3 x1, about
 770 MB/s both ways, 175k/164k IOPS at 4 KiB, MSI-X; video encode H.264
 at 1280x720.
 
@@ -42,6 +41,11 @@ Still open:
   the end of a buffer that goes unnoticed without an IOMMU, where the
   encoder was brought up. `V4L2_CID_MPEG_VIDEO_HEADER_MODE` is missing,
   so FFmpeg only writes raw streams.
+- NPU: Teflon crashes when it loads. The right answer noted in this test was
+  the CPU's: the benchmark stopped at the crash without a word. Mesa 26.3 does
+  not know this core, which also made OpenGL pick it over the GPU. Three
+  later Mesa commits are in `gpu/mesa/`; run `a733-bench` again: it must end
+  with `npu: ok` and glmark2 must name the PowerVR.
 - OpenCL: Rusticl on Zink aborts (`Missing context feature
   set_global_binding`), `clinfo` crashes.
 - microSD card detect (PF6): it saw the card in this test, but at another
@@ -123,9 +127,9 @@ gitlab.freedesktop.org). The NPU runs through etnaviv and Mesa's Teflon.
 The generic image has `a733-bench` and `a733-npu-bench`
 (`modules/bench.nix`, TensorFlow Lite built from source in `npu/`).
 
-Both work on the board (see the test of 7.3.9-r9). To do: OpenCL through
-Rusticl, which aborts; check the firmware hash from
-gitlab.freedesktop.org.
+The GPU works on the board (see the test of 7.3.9-r9), the NPU has yet to give
+its first answer. To do: OpenCL through Rusticl, which aborts; check the
+firmware hash from gitlab.freedesktop.org.
 
 ## Unattended updates: test on the board
 

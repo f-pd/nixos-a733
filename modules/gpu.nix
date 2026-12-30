@@ -15,6 +15,7 @@
 let
   cfg = config.hardware.a733;
   firmware = pkgs.callPackage ../gpu/firmware.nix { };
+  mesa = pkgs.callPackage ../gpu/mesa { };
 in
 {
   options.hardware.a733 = {
@@ -41,10 +42,17 @@ in
 
   config = lib.mkIf (!(cfg.vendor.enable or false)) (
     lib.mkMerge [
+      {
+        # Before the default of the NixOS module, after a host's own choice.
+        hardware.graphics.package = lib.mkOverride 900 mesa;
+        # Programs that open the first render node find the GPU there, not
+        # the NPU.
+        boot.extraModprobeConfig = "softdep etnaviv pre: powervr";
+      }
       (lib.mkIf cfg.gpu.enable {
         hardware.a733.components = {
           "PowerVR firmware" = firmware.version;
-          Mesa = pkgs.mesa.version;
+          Mesa = mesa.version;
         };
         hardware.a733.drivers = [ "powervr" ];
         hardware.firmware = [ firmware ];

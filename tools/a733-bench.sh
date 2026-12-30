@@ -16,6 +16,17 @@ have() { command -v "$1" > /dev/null; }
 section() { printf '\n== %s\n' "$1"; }
 skip() { echo "skipped: $1"; }
 
+# The render node of a DRM driver: the numbers follow the order the drivers
+# load in, and the NPU has one too.
+render_node() {
+  for r in /sys/class/drm/renderD*; do
+    [ "$(basename "$(readlink -f "$r/device/driver")")" = "$1" ] || continue
+    echo "/dev/dri/${r##*/}"
+    return
+  done
+  return 1
+}
+
 section system
 uname -r
 grep -m1 -i 'model name\|^Hardware' /proc/cpuinfo || true
@@ -67,8 +78,17 @@ else skip "vkmark"; fi
 section "gpu: opengl es, glmark2"
 if have glmark2-es2-gbm; then
   # Off screen through GBM, no display needed; OpenGL ES through Zink on
-  # mainline.
-  timeout 300 glmark2-es2-gbm 2>&1 | grep -E 'GL_RENDERER|GL_VERSION|glmark2 Score' || echo "glmark2 failed"
+  # mainline. By default it opens renderD128, whatever that is.
+  if gpu=$(render_node powervr || render_node pvrsrvkm); then
+    gl=$(timeout 300 glmark2-es2-gbm --winsys-options="drm-device=$gpu" 2>&1)
+    status=$?
+    grep -E 'GL_RENDERER|GL_VERSION|glmark2 Score' <<< "$gl"
+    grep -q 'GL_RENDERER.*PowerVR' <<< "$gl" || echo "glmark2 FAILED: not on the PowerVR GPU"
+    grep -q 'glmark2 Score' <<< "$gl" || {
+      echo "glmark2 FAILED: no score, exit status $status, its last lines:"
+      tail -5 <<< "$gl"
+    }
+  else echo "glmark2 FAILED: no render node of the PowerVR GPU"; fi
 else skip "glmark2-es2-gbm"; fi
 
 section "gpu: opencl"
@@ -102,7 +122,9 @@ else skip "vpm_run"; fi
 
 section "npu: mesa teflon, mobilenet v1 quant"
 if have a733-npu-bench; then
-  timeout 600 a733-npu-bench 2>&1 | tail -6
+  timeout 600 a733-npu-bench 2>&1
+  status=$?
+  [ "$status" -ne 124 ] || echo "npu: FAILED: no end after 600 s"
 else skip "a733-npu-bench"; fi
 
 section "after the run"
