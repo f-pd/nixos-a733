@@ -44,6 +44,10 @@ Still open:
   so FFmpeg only writes raw streams.
 - OpenCL: Rusticl on Zink aborts (`Missing context feature
   set_global_binding`), `clinfo` crashes.
+- microSD card detect (PF6): it saw the card in this test, but at another
+  boot of the same device tree the kernel found the slot empty and the root
+  never came up. The slot is polled again (`broken-cd`) until the pin is
+  understood.
 - HDMI audio waits for HDMI; camera untested (no sensor attached).
 - Cosmetic: "cpufreq-dt is already registered" at boot (cpufreq works),
   no cp437 code page for the FAT boot partition, the PCIe node has no

@@ -54,6 +54,12 @@ stdenv.mkDerivation {
     runHook preInstall
     ${lib.concatMapStrings (d: ''
       install -Dm444 arch/arm64/boot/dts/${d} $out/${d}
+      # The card detect pin does not work reliably: without polling the
+      # kernel can find the slot empty, and the root never comes up.
+      fdtget $out/${d} "$(fdtget $out/${d} /aliases mmc0)" broken-cd > /dev/null || {
+        echo "${d}: the microSD slot is not polled (broken-cd)" >&2
+        exit 1
+      }
     '') dtbs}
     runHook postInstall
   '';

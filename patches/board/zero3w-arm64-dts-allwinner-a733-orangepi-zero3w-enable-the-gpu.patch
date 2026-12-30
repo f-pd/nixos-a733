@@ -31,8 +31,8 @@ linux-firmware.
 +
  /*
   * microSD. The card supply VCC-CARD comes from DCDC1 through 1 Ohm, with
-  * no switch. Card detect on PF6, low with a card: the transistor stage on
-@@ -278,6 +291,19 @@ reg_dcdc3: dcdc3 {
+  * no switch. Card detect on PF6 (low with a card) never reports a card to
+@@ -277,6 +290,19 @@ reg_dcdc3: dcdc3 {
  				regulator-always-on;
  			};
  
