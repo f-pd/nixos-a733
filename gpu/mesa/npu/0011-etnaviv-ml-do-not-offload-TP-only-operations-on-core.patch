@@ -1,0 +1,65 @@
+From 03bd4454da1d628cfa2283fd5b5acd4071a5bb44 Mon Sep 17 00:00:00 2001
+From: Jacob George <jacob@by-ai-for-ai.com>
+Date: Wed, 2 Dec 2026 16:47:00 -0500
+Subject: [PATCH 11/17] etnaviv/ml: do not offload TP-only operations on cores
+ without a TP engine
+
+Standalone ReLU, absolute, logistic and pad operations, and strided
+convolutions that need a reshuffle, are executed by the TP engine. On
+cores without one (e.g. the VIP9000 NanoDI+ in the Allwinner A733)
+these jobs produce wrong results. Report them as unsupported there, so
+that TensorFlow Lite runs them on the CPU.
+---
+
+diff --git a/src/gallium/drivers/etnaviv/etnaviv_ml.c b/src/gallium/drivers/etnaviv/etnaviv_ml.c
+index 32b4e94..06cef8e 100644
+--- a/src/gallium/drivers/etnaviv/etnaviv_ml.c
++++ b/src/gallium/drivers/etnaviv/etnaviv_ml.c
+@@ -666,6 +666,8 @@ bool
+ etna_ml_operation_supported(struct pipe_ml_device *pdevice,
+                             const struct pipe_ml_operation *operation)
+ {
++   struct etna_screen *screen = etna_ml_device_screen(pdevice);
++   bool has_tp = etna_ml_get_core_info(screen)->tp_core_count > 0;
+    bool supported = false;
+ 
+    switch (operation->type) {
+@@ -685,6 +687,13 @@ etna_ml_operation_supported(struct pipe_ml_device *pdevice,
+              convolution_activation_supported(operation)) {
+             supported = true;
+          }
++
++         /* Strided convolutions that are not native are lowered with a TP reshuffle. */
++         if (!has_tp && (operation->conv.stride_x > 1 || operation->conv.stride_y > 1) &&
++             !operation->conv.depthwise &&
++             !etna_core_has_feature(etna_gpu_get_core_info(screen->npu),
++                                    ETNA_FEATURE_NN_CONV_NATIVE_STRIDE_TWO))
++            supported = false;
+          break;
+       }
+       case PIPE_ML_OPERATION_TYPE_SUBTRACT:
+@@ -717,7 +726,8 @@ etna_ml_operation_supported(struct pipe_ml_device *pdevice,
+          break;
+       }
+       case PIPE_ML_OPERATION_TYPE_PAD: {
+-         supported = operation->pad.before_x <= 2 &&
++         supported = has_tp &&
++                     operation->pad.before_x <= 2 &&
+                      operation->pad.after_x <= 2 &&
+                      operation->pad.before_y <= 2 &&
+                      operation->pad.after_y <= 2 &&
+@@ -743,10 +753,13 @@ etna_ml_operation_supported(struct pipe_ml_device *pdevice,
+          break;
+       }
+       case PIPE_ML_OPERATION_TYPE_RESHAPE:
++         supported = true;
++         break;
+       case PIPE_ML_OPERATION_TYPE_RELU:
+       case PIPE_ML_OPERATION_TYPE_ABSOLUTE:
+       case PIPE_ML_OPERATION_TYPE_LOGISTIC:
+-         supported = true;
++         /* These run on the TP engine. */
++         supported = has_tp;
+          break;
+       default:
+          return false;

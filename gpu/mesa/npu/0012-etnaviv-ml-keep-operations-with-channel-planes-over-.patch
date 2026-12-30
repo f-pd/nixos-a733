@@ -1,0 +1,37 @@
+From fac1bec31e21185b79c1eb90eff3dec4cb09bab6 Mon Sep 17 00:00:00 2001
+From: Jacob George <jacob@by-ai-for-ai.com>
+Date: Wed, 2 Dec 2026 17:05:51 -0500
+Subject: [PATCH 12/17] etnaviv/ml: keep operations with channel planes over 64
+ KiB off slice cores
+
+On cores with NN_CMD_SUPPORT_SLICE the in/out image Y stride fields hold
+the channel plane size and are 16 bits wide, so a plane of more than
+65535 pixels cannot be described (e.g. the 300x300 and 320x320 input
+layers of SSD MobileNet v2 and MobileDet, which give wrong results).
+Leave such operations to the CPU.
+---
+
+diff --git a/src/gallium/drivers/etnaviv/etnaviv_ml.c b/src/gallium/drivers/etnaviv/etnaviv_ml.c
+index 06cef8e..3ac2f68 100644
+--- a/src/gallium/drivers/etnaviv/etnaviv_ml.c
++++ b/src/gallium/drivers/etnaviv/etnaviv_ml.c
+@@ -670,6 +670,19 @@ etna_ml_operation_supported(struct pipe_ml_device *pdevice,
+    bool has_tp = etna_ml_get_core_info(screen)->tp_core_count > 0;
+    bool supported = false;
+ 
++   /* With NN_CMD_SUPPORT_SLICE the Y stride fields hold the channel plane
++    * size, and they are 16 bits wide.
++    */
++   if (etna_core_has_feature(etna_gpu_get_core_info(screen->npu), ETNA_FEATURE_NN_CMD_SUPPORT_SLICE) &&
++       (operation->type == PIPE_ML_OPERATION_TYPE_CONVOLUTION ||
++        operation->type == PIPE_ML_OPERATION_TYPE_ADD ||
++        operation->type == PIPE_ML_OPERATION_TYPE_SUBTRACT)) {
++      const struct pipe_tensor *in = operation->input_tensors[0];
++      const struct pipe_tensor *out = operation->output_tensors[0];
++      if (in->dims[1] * in->dims[2] > 0xffff || out->dims[1] * out->dims[2] > 0xffff)
++         return false;
++   }
++
+    switch (operation->type) {
+       case PIPE_ML_OPERATION_TYPE_CONVOLUTION: {
+          struct pipe_tensor *input_tensor = operation->input_tensors[0];
