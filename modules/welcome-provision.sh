@@ -43,7 +43,7 @@ ask_hostname() {
   [ -s "$state/hostname" ] && return 0
   local name
   echo
-  echo "Name this board. Lower-case letters, digits and '-', as in 'terminus' or 'garage-pi'."
+  echo "Name this board. Lower-case letters, digits and '-', as in 'my-board' or 'garage-pi'."
   while :; do
     read -r -p "Hostname: " name || return 1
     valid_hostname "$name" && break
