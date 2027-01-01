@@ -74,7 +74,7 @@ when OpenSSH is on), the paths in `health.mounts` are mounted, and
 
 Each notifier gets the same event (host, kind, summary, reason, version,
 running system, time) and the kinds of event listed in its `events`
-(default: `rejected`, `skipped`, `test`). Events wait in
+(default: all but `updated`). Events wait in
 `/var/lib/a733-update/outbox` until every notifier has them, and are retried
 every hour and at boot. Secrets are given as files, read when sending.
 
@@ -87,6 +87,29 @@ every hour and at boot. Secrets are given as files, read when sending.
 | `webhook` | the event as JSON to any URL | `url` or `urlFile`, `headers`, `headersFile` |
 
 `a733-update test-notify` sends a test event.
+
+With a notifier set, failed systemd units are events too: every five minutes
+`a733-update-watch` sends `failed` for a unit that failed and `recovered`
+once it works again. A job that fails every night is sent once.
+`watchUnits = false` turns it off.
+
+## A board that goes silent
+
+A board that hangs or loses power cannot send an event. With
+`hardware.a733.update.heartbeat.urlFile` set to a file holding a URL, the
+board requests that URL every `heartbeat.interval` (5 minutes): a service
+outside the board can then raise the alarm when the requests stop. Nothing
+is requested by default.
+
+## The workflows of this repository
+
+`ci/notify.sh` sends events from the workflows with the same script, to the
+notifiers in two repository secrets: `NOTIFY_CONFIG`, the JSON form of
+`hardware.a733.update.notify` without the `*File` settings, and
+`NOTIFY_TOKEN`, the token or URL. Sent are: a kernel release the patches do
+not apply on, a workflow that fails on `main` or `develop`, and one that
+works again. What lasts is repeated once a week. Without the secrets
+nothing is sent. Running the `notify` workflow by hand sends a test event.
 
 ## The host flake
 

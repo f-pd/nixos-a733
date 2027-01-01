@@ -41,12 +41,16 @@ let
             "rejected"
             "skipped"
             "updated"
+            "failed"
+            "recovered"
             "test"
           ]
         );
         default = [
           "rejected"
           "skipped"
+          "failed"
+          "recovered"
           "test"
         ];
         description = "Kinds of event sent to this notifier.";
@@ -168,6 +172,17 @@ let
     text = exports + builtins.readFile ./update/a733-update-notify.sh;
   };
 
+  watch = pkgs.writeShellApplication {
+    name = "a733-update-watch";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gawk
+      jq
+      config.systemd.package
+    ];
+    text = exports + builtins.readFile ./update/a733-update-watch.sh;
+  };
+
   update = pkgs.writeShellApplication {
     name = "a733-update";
     runtimeInputs = with pkgs; [
@@ -187,6 +202,8 @@ let
     ];
     text = exports + builtins.readFile ./update/a733-update.sh;
   };
+
+  watching = cfg.watchUnits && cfg.notify != { };
 in
 {
   options.hardware.a733.update = {
@@ -305,6 +322,33 @@ in
         type = lib.types.str;
         default = "heartbeat";
         description = "Trigger the LED goes back to after \"a733-update ack\".";
+      };
+    };
+
+    watchUnits = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Look for failed systemd units every five minutes and send an event
+        when one fails and when it works again. Only with a notifier set.
+      '';
+    };
+
+    heartbeat = {
+      urlFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = ''
+          File holding a URL requested at every interval. A board that hangs
+          or loses power cannot send an event: a service at that URL, outside
+          the board, can notice that the requests stopped. null requests
+          nothing.
+        '';
+      };
+      interval = lib.mkOption {
+        type = lib.types.str;
+        default = "5min";
+        description = "Time between two requests (systemd time span).";
       };
     };
 
@@ -431,6 +475,44 @@ in
       timerConfig = {
         OnBootSec = "5min";
         OnUnitActiveSec = "1h";
+      };
+    };
+
+    systemd.services.a733-update-watch = lib.mkIf watching {
+      description = "Look for failed units";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${watch}/bin/a733-update-watch";
+      };
+    };
+    systemd.timers.a733-update-watch = lib.mkIf watching {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "3min";
+        OnUnitActiveSec = "5min";
+      };
+    };
+
+    # The URL is a secret: read from its file, never on a command line.
+    systemd.services.a733-heartbeat = lib.mkIf (cfg.heartbeat.urlFile != null) {
+      description = "Sign of life of the board";
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        # A missed request is for the other side to notice, not a failed unit.
+        ExecStart = "-${pkgs.writeShellScript "a733-heartbeat" ''
+          printf 'url = "%s"\n' "$(${pkgs.coreutils}/bin/tr -d '\n' < ${lib.escapeShellArg cfg.heartbeat.urlFile})" |
+            ${pkgs.curl}/bin/curl -fsS -m 20 --retry 3 -o /dev/null -K -
+        ''}";
+      };
+    };
+    systemd.timers.a733-heartbeat = lib.mkIf (cfg.heartbeat.urlFile != null) {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "1min";
+        OnUnitActiveSec = cfg.heartbeat.interval;
+        AccuracySec = "10s";
       };
     };
   };
