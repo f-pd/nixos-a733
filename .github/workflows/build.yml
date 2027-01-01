@@ -279,6 +279,9 @@ jobs:
           enable_kvm: true
       - name: Go through the first login
         run: nix build -L .#checks.x86_64-linux.first-login --option extra-system-features "nixos-test kvm"
+      # A new generation that fails or hangs must give way to the last one.
+      - name: Try new generations with a733-update
+        run: nix build -L .#checks.x86_64-linux.update --option extra-system-features "nixos-test kvm"
 
   # Phase 3: manufacturer kernel, U-Boot and boot blobs. The image is kept as a
   # workflow artifact, ready to write to an SD card.

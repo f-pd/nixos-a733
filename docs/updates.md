@@ -29,14 +29,28 @@ writes to them. The firmware on the SD card is never updated by it.
 6. The new generation is tried:
    - same kernel, initrd, device trees and kernel parameters:
      `switch-to-configuration test`, then the health check;
-   - otherwise the board kexecs into the new kernel and leaves the boot
-     default alone; `a733-update-confirm` runs the health check there. A
-     hang ends in a watchdog reset, a failed check in a reboot, and a trial
-     that never ends in a reboot after the health timeout plus 15 minutes
+   - otherwise the board restarts into the new generation, as in any
+     restart. The first thing that does is make the previous generation the
+     boot default again (`a733-update-fallback`), before any other service;
+     then `a733-update-confirm` runs the health check. From there on, a hang
+     ends in a watchdog reset, a failed check in a reboot, and a trial that
+     never ends in a reboot after the health timeout plus 15 minutes
      (`a733-update-trial-guard`). In each case the board comes back on the
-     old default.
+     previous generation.
 7. Only a generation that passed becomes a system generation and the boot
    default (`switch-to-configuration boot`).
+
+A kernel that hangs before systemd starts, or an initrd that cannot mount
+the root, is not covered: the watchdog restarts the board into the same
+generation again. CI boots every kernel in QEMU before a release, which
+catches what is not specific to the board. To come back by hand, pick the
+previous configuration in the boot menu (serial console or screen), or set
+`DEFAULT` to `nixos-<number>-default` in `/boot/extlinux/extlinux.conf` on
+the card. A new kernel is not started with kexec: on the A733 that hangs,
+and the watchdog is stopped while it does.
+
+`a733-update try <system> [version]` tries a system that is already built in
+the same way.
 
 ## Health check
 

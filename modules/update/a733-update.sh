@@ -6,10 +6,11 @@
 #
 #   * same kernel: "switch-to-configuration test", health check, then
 #     "boot" to keep it;
-#   * new kernel: kexec into it with the boot default left alone, health
-#     check, then "boot" to keep it. A hang or a failed check ends in a
-#     reset (watchdog or reboot), and the board comes back on the old
-#     default.
+#   * new kernel: a normal restart into it. The first thing it does is
+#     make the previous generation the boot default again ("fallback"), so
+#     that a hang or a failed check after that ends in a reset (watchdog or
+#     reboot) into the previous one. Then the health check, and "boot" to
+#     keep it. Not kexec: on the A733 it hangs, with the watchdog stopped.
 #
 # A generation that fails is put on a list and never tried again. Failures
 # turn the status LED on, show at login and go to the configured notifiers.
@@ -24,6 +25,7 @@ STATE=${A733_UPDATE_STATE:-/var/lib/a733-update}
 SRC=$STATE/src
 BAD=$STATE/bad
 TRIAL=$STATE/trial
+PROFILE=/nix/var/nix/profiles/system
 ALERT=$STATE/alert
 OUTBOX=$STATE/outbox
 LAST=$STATE/last
@@ -198,8 +200,21 @@ health_once() {
 
 keep() {
   local system=$1
-  nix-env -p /nix/var/nix/profiles/system --set "$system"
-  "$system/bin/switch-to-configuration" boot
+  nix-env -p "$PROFILE" --set "$system" &&
+    "$system/bin/switch-to-configuration" boot
+}
+
+# Make the generation from before the open trial the boot default again.
+fallback() {
+  [ -e "$TRIAL" ] || return 0
+  local previous generation
+  previous=$(jq -r .previous "$TRIAL")
+  generation=$(jq -r .generation "$TRIAL")
+  [ "$(readlink -f "$PROFILE")" != "$previous" ] || return 0
+  nix-env -p "$PROFILE" --switch-generation "$generation"
+  "$previous/bin/switch-to-configuration" boot
+  sync
+  log "the boot default is generation $generation again until the trial ends"
 }
 
 same_boot() {
@@ -214,6 +229,7 @@ reject() {
   local system=$1 version=$2 why=$3
   mkdir -p "$STATE"
   echo "$system" >> "$BAD"
+  log "rejected $version: $why"
   alert "rejected $version: $why"
   event rejected "nixos-a733 $version rejected: $why" version="$version" system="$system" reason="$why"
 }
@@ -221,10 +237,9 @@ reject() {
 # ------------------------------------------------------------------ run
 
 run() {
-  local dir version system current
+  local dir version system
   dir=$(fetch_release)
   version=$(jq -r .version "$dir/release.json")
-  current=$(readlink -f /run/current-system)
 
   if [ -e "$TRIAL" ]; then
     log "a trial is still open, nothing to do until it ends"
@@ -236,6 +251,19 @@ run() {
     return 0
   fi
   system=$(build "$dir")
+  try "$system" "$version"
+}
+
+# try <system> <version>: try a system that is already built, and keep it if
+# it passes.
+try() {
+  local system version=$2 current
+  system=$(readlink -f "$1")
+  current=$(readlink -f /run/current-system)
+  if [ -e "$TRIAL" ]; then
+    log "a trial is still open, nothing to do until it ends"
+    return 0
+  fi
   if [ "$system" = "$current" ]; then
     log "$version: already running"
     return 0
@@ -264,17 +292,25 @@ run() {
     return 0
   fi
 
-  log "$version: new kernel, trying it through kexec"
+  log "$version: new kernel, trying it with a restart"
+  # The running system is the one to come back to.
+  [ "$(readlink -f "$PROFILE")" = "$current" ] || nix-env -p "$PROFILE" --set "$current"
+  local generation
+  generation=$(readlink "$PROFILE")
+  generation=${generation#system-}
+  generation=${generation%-link}
+  mkdir -p "$STATE"
   jq -n --arg system "$system" --arg version "$version" --arg previous "$current" \
-    --arg time "$(now)" '$ARGS.named' > "$TRIAL"
+    --arg generation "$generation" --arg time "$(now)" '$ARGS.named' > "$TRIAL.new"
+  mv "$TRIAL.new" "$TRIAL"
   sync
-  local dtb=()
-  if [ -e "$system/dtbs" ] && [ -n "${A733_UPDATE_DTB:-}" ]; then
-    dtb=(--dtb="$system/dtbs/$A733_UPDATE_DTB")
+  if ! keep "$system"; then
+    fallback
+    rm -f "$TRIAL"
+    die "$version: could not make it the boot default, staying on the present one"
   fi
-  kexec -l "$system/kernel" --initrd="$system/initrd" "${dtb[@]}" \
-    --command-line="init=$system/init $(cat "$system/kernel-params") a733.trial panic=10"
-  systemctl kexec
+  sync
+  systemctl reboot
 }
 
 # Runs at every boot. Ends a trial: in the generation being tried, after
@@ -287,6 +323,9 @@ confirm() {
   local system version
   system=$(jq -r .system "$TRIAL")
   version=$(jq -r .version "$TRIAL")
+  # Done early in the trial; needed here when the previous generation was
+  # picked by hand in the boot menu.
+  fallback
   if [ "$system" = "$current" ]; then
     local why
     if why=$(health); then
@@ -330,6 +369,8 @@ ack() {
 
 case ${1:-} in
   run) run ;;
+  try) try "${2:?usage: a733-update try <system> [version]}" "${3:-by hand}" ;;
+  fallback) fallback ;;
   confirm) confirm ;;
   notify) exec a733-update-notify ;;
   test-notify)
@@ -338,5 +379,5 @@ case ${1:-} in
     ;;
   status | "") status ;;
   ack) ack ;;
-  *) die "usage: a733-update [status|ack|run|confirm|notify|test-notify]" ;;
+  *) die "usage: a733-update [status|ack|run|try|fallback|confirm|notify|test-notify]" ;;
 esac

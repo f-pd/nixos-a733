@@ -153,8 +153,10 @@ To do, in order:
   watchdog on the old default; the next night does not try it again; the
   LED stays on until `a733-update ack`; `a733-update test-notify` reaches
   each notifier.
-- kexec on the A733 is untested: if it does not boot a new kernel cleanly,
-  the trial of a new kernel needs boot counting instead.
+- kexec on the A733 hangs (7.3.9 to 7.3.11, no output past the shutdown; the
+  same kernel starts with a normal restart), so the trial of a new kernel is
+  a restart. Left to cover: a kernel that hangs before systemd starts stays
+  the default, which takes boot counting in U-Boot.
 - Boot counting with systemd-boot through U-Boot's UEFI
   (`boot.loader.systemd-boot.bootCounting`): try it on the board; it needs a
   bigger FAT partition for the kernels. If it does not work, U-Boot's own
