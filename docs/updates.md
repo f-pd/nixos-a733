@@ -29,14 +29,28 @@ writes to them. The firmware on the SD card is never updated by it.
 6. The new generation is tried:
    - same kernel, initrd, device trees and kernel parameters:
      `switch-to-configuration test`, then the health check;
-   - otherwise the board kexecs into the new kernel and leaves the boot
-     default alone; `a733-update-confirm` runs the health check there. A
-     hang ends in a watchdog reset, a failed check in a reboot, and a trial
-     that never ends in a reboot after the health timeout plus 15 minutes
+   - otherwise the board restarts into the new generation, as in any
+     restart. The first thing that does is make the previous generation the
+     boot default again (`a733-update-fallback`), before any other service;
+     then `a733-update-confirm` runs the health check. From there on, a hang
+     ends in a watchdog reset, a failed check in a reboot, and a trial that
+     never ends in a reboot after the health timeout plus 15 minutes
      (`a733-update-trial-guard`). In each case the board comes back on the
-     old default.
+     previous generation.
 7. Only a generation that passed becomes a system generation and the boot
    default (`switch-to-configuration boot`).
+
+A kernel that hangs before systemd starts, or an initrd that cannot mount
+the root, is not covered: the watchdog restarts the board into the same
+generation again. CI boots every kernel in QEMU before a release, which
+catches what is not specific to the board. To come back by hand, pick the
+previous configuration in the boot menu (serial console or screen), or set
+`DEFAULT` to `nixos-<number>-default` in `/boot/extlinux/extlinux.conf` on
+the card. A new kernel is not started with kexec: on the A733 that hangs,
+and the watchdog is stopped while it does.
+
+`a733-update try <system> [version]` tries a system that is already built in
+the same way.
 
 ## Health check
 
@@ -60,7 +74,7 @@ when OpenSSH is on), the paths in `health.mounts` are mounted, and
 
 Each notifier gets the same event (host, kind, summary, reason, version,
 running system, time) and the kinds of event listed in its `events`
-(default: `rejected`, `skipped`, `test`). Events wait in
+(default: all but `updated`). Events wait in
 `/var/lib/a733-update/outbox` until every notifier has them, and are retried
 every hour and at boot. Secrets are given as files, read when sending.
 
@@ -73,6 +87,29 @@ every hour and at boot. Secrets are given as files, read when sending.
 | `webhook` | the event as JSON to any URL | `url` or `urlFile`, `headers`, `headersFile` |
 
 `a733-update test-notify` sends a test event.
+
+With a notifier set, failed systemd units are events too: every five minutes
+`a733-update-watch` sends `failed` for a unit that failed and `recovered`
+once it works again. A job that fails every night is sent once.
+`watchUnits = false` turns it off.
+
+## A board that goes silent
+
+A board that hangs or loses power cannot send an event. With
+`hardware.a733.update.heartbeat.urlFile` set to a file holding a URL, the
+board requests that URL every `heartbeat.interval` (5 minutes): a service
+outside the board can then raise the alarm when the requests stop. Nothing
+is requested by default.
+
+## The workflows of this repository
+
+`ci/notify.sh` sends events from the workflows with the same script, to the
+notifiers in two repository secrets: `NOTIFY_CONFIG`, the JSON form of
+`hardware.a733.update.notify` without the `*File` settings, and
+`NOTIFY_TOKEN`, the token or URL. Sent are: a kernel release the patches do
+not apply on, a workflow that fails on `main` or `develop`, and one that
+works again. What lasts is repeated once a week. Without the secrets
+nothing is sent. Running the `notify` workflow by hand sends a test event.
 
 ## The host flake
 

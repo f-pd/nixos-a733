@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Fri, 1 Jan 2027 19:30:00 +0100
+Subject: [PATCH] arm64: dts: allwinner: a733: List the pin interrupts from bank
+ PB
+
+The A733 pin controller has no bank PA, and the node listed an interrupt
+for it all the same, so that the driver could number the banks from PA.
+The binding wants one interrupt per implemented bank, and since "pinctrl:
+sunxi: dt: number the IRQ banks from the first one that has IRQs" the
+driver maps the first interrupt to bank PB. With the placeholder in front
+every pin interrupt would reach the bank after its own.
+
+Drop the placeholder.
+
+---
+ arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index 626f32fa0..a9a0a1f4b 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -471,8 +471,7 @@ ve_enc: video-codec@1c10000 {
+ 		pio: pinctrl@2000000 {
+ 			compatible = "allwinner,sun60i-a733-pinctrl";
+ 			reg = <0x02000000 0x600>;
+-			interrupts = <GIC_SPI 67 IRQ_TYPE_LEVEL_HIGH 0>,
+-				     <GIC_SPI 69 IRQ_TYPE_LEVEL_HIGH 0>,
++			interrupts = <GIC_SPI 69 IRQ_TYPE_LEVEL_HIGH 0>,
+ 				     <GIC_SPI 71 IRQ_TYPE_LEVEL_HIGH 0>,
+ 				     <GIC_SPI 73 IRQ_TYPE_LEVEL_HIGH 0>,
+ 				     <GIC_SPI 75 IRQ_TYPE_LEVEL_HIGH 0>,

@@ -23,7 +23,7 @@ Assisted-by: LLM
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/mfd/syscon.yaml b/Documentation/devicetree/bindings/mfd/syscon.yaml
-index 945a168b613d..937199157b51 100644
+index 80ff0e1ca..6dc7c3305 100644
 --- a/Documentation/devicetree/bindings/mfd/syscon.yaml
 +++ b/Documentation/devicetree/bindings/mfd/syscon.yaml
 @@ -30,6 +30,7 @@ properties:
@@ -33,4 +33,4 @@ index 945a168b613d..937199157b51 100644
 +              - allwinner,sun60i-a733-serdes-top
                - altr,l3regs
                - altr,sdr-ctl
-               - amd,pensando-elba-syscon
+               - ambarella,cv75-sec-scratchpad

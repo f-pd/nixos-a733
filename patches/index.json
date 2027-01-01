@@ -5,56 +5,88 @@
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-pinctrl/pinctrl-sunxi-rename-sunxi-pinctrl-new-reg-layout.patch",
       "description": "pinctrl: sunxi: rename SUNXI_PINCTRL_NEW_REG_LAYOUT",
-      "stack": "a733-pinctrl"
+      "stack": "a733-pinctrl",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "8b6c66cfd120 (\"pinctrl: sunxi: rename SUNXI_PINCTRL_NEW_REG_LAYOUT\")"
+      }
     },
     {
       "file": "0002-a733-pinctrl--pinctrl-sunxi-only-use-portk-special-handling-on-a523.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-pinctrl/pinctrl-sunxi-only-use-portk-special-handling-on-a523.patch",
       "description": "pinctrl: sunxi: only use PortK special handling on A523",
-      "stack": "a733-pinctrl"
+      "stack": "a733-pinctrl",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "149d4c5c98d5 (\"pinctrl: sunxi: only use PortK special handling on A523\")"
+      }
     },
     {
       "file": "0003-a733-pinctrl--pinctrl-sunxi-refactor-irq-register-accessors.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-pinctrl/pinctrl-sunxi-refactor-irq-register-accessors.patch",
       "description": "pinctrl: sunxi: refactor IRQ register accessors",
-      "stack": "a733-pinctrl"
+      "stack": "a733-pinctrl",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "8b367fc08be4 (\"pinctrl: sunxi: refactor IRQ register accessors\")"
+      }
     },
     {
       "file": "0004-a733-pinctrl--pinctrl-sunxi-support-a733-generation-mmio-register-layout.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-pinctrl/pinctrl-sunxi-support-a733-generation-mmio-register-layout.patch",
       "description": "pinctrl: sunxi: support A733 generation MMIO register layout",
-      "stack": "a733-pinctrl"
+      "stack": "a733-pinctrl",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "3fa025dfe1e7 (\"pinctrl: sunxi: support A733 generation MMIO register layout\")"
+      }
     },
     {
       "file": "0005-a733-pinctrl--dt-bindings-pinctrl-add-compatible-for-allwinner-a733.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-pinctrl/dt-bindings-pinctrl-add-compatible-for-allwinner-a733.patch",
       "description": "dt-bindings: pinctrl: add compatible for Allwinner A733",
-      "stack": "a733-pinctrl"
+      "stack": "a733-pinctrl",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "5777ddfb5f36 (\"dt-bindings: pinctrl: add compatible for Allwinner A733\")"
+      }
     },
     {
       "file": "0006-a733-pinctrl--pinctrl-sunxi-a523-r-add-a733-r-compatible-string.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-pinctrl/pinctrl-sunxi-a523-r-add-a733-r-compatible-string.patch",
       "description": "pinctrl: sunxi: a523-r: add a733-r compatible string",
-      "stack": "a733-pinctrl"
+      "stack": "a733-pinctrl",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "31d68e10381c (\"pinctrl: sunxi: a523-r: add a733-r compatible string\")"
+      }
     },
     {
       "file": "0007-a733-pinctrl--pinctrl-sunxi-add-support-for-the-allwinner-a733.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-pinctrl/pinctrl-sunxi-add-support-for-the-allwinner-a733.patch",
       "description": "pinctrl: sunxi: add support for the Allwinner A733",
-      "stack": "a733-pinctrl"
+      "stack": "a733-pinctrl",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "0535bfbfa97b (\"pinctrl: sunxi: add support for the Allwinner A733\")"
+      }
     },
     {
       "file": "0008-sunxi-ccu-pll-lock-atomic--clk-sunxi-ng-ccu-common-use-readl-relaxed-poll-timeout-atomic-for-pll-lock.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/sunxi-ccu-pll-lock-atomic/clk-sunxi-ng-ccu-common-use-readl-relaxed-poll-timeout-atomic-for-pll-lock.patch",
       "description": "clk: sunxi-ng: ccu_common: Use readl_relaxed_poll_timeout_atomic for PLL lock",
-      "stack": "sunxi-ccu-pll-lock-atomic"
+      "stack": "sunxi-ccu-pll-lock-atomic",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "9ef62592b80c (\"clk: sunxi-ng: ccu_common: Use readl_relaxed_poll_timeout_atomic for PLL lock\")"
+      }
     },
     {
       "file": "0009-a733-ccu--dt-bindings-clk-sun60i-a733-ccu-add-allwinner-a733-support.patch",
@@ -138,7 +170,11 @@
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-i2c-binding/dt-bindings-i2c-mv64xxx-add-allwinner-a733-compatible-string.patch",
       "description": "dt-bindings: i2c: mv64xxx: Add Allwinner A733 compatible string",
-      "stack": "a733-i2c-binding"
+      "stack": "a733-i2c-binding",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "0da2c96cf69d (\"dt-bindings: i2c: mv64xxx: Add Allwinner A733 compatible string\")"
+      }
     },
     {
       "file": "0021-x-powers-axp318w--mfd-axp20x-constify-axp313-and-axp717-cells.patch",
@@ -278,14 +314,22 @@
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-pinctrl-fixes/pinctrl-sunxi-a733-count-port-k-among-the-interrupt-banks.patch",
       "description": "pinctrl: sunxi: a733: Count port K among the interrupt banks",
-      "stack": "a733-pinctrl-fixes"
+      "stack": "a733-pinctrl-fixes",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "c91d61f68440 (\"pinctrl: sunxi: dt: number the IRQ banks from the first one that has IRQs\")"
+      }
     },
     {
       "file": "0041-a733-pinctrl-fixes--pinctrl-sunxi-a733-do-not-remux-an-interrupt-pin-to-read-it.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-pinctrl-fixes/pinctrl-sunxi-a733-do-not-remux-an-interrupt-pin-to-read-it.patch",
       "description": "pinctrl: sunxi: a733: Do not remux an interrupt pin to read it",
-      "stack": "a733-pinctrl-fixes"
+      "stack": "a733-pinctrl-fixes",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "a256b8c8083e (\"pinctrl: sunxi: a733: do not switch the mux to read IRQ lines\")"
+      }
     },
     {
       "file": "0042-a733-board--arm64-dts-allwinner-a733-add-the-uart2-and-uart4-controllers.patch",
@@ -628,35 +672,55 @@
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-dma/dmaengine-sun6i-dma-refactor-to-support-a733-interrupt-and-register-handling.patch",
       "description": "dmaengine: sun6i-dma: Refactor to support A733 interrupt and register handling",
-      "stack": "a733-dma"
+      "stack": "a733-dma",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "3b18c8e46076 (\"dmaengine: sun6i-dma: Refactor to support A733 interrupt and register handling\")"
+      }
     },
     {
       "file": "0091-a733-dma--dmaengine-sun6i-dma-support-variable-address-widths-using-masks.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-dma/dmaengine-sun6i-dma-support-variable-address-widths-using-masks.patch",
       "description": "dmaengine: sun6i-dma: Support variable address widths using masks",
-      "stack": "a733-dma"
+      "stack": "a733-dma",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "4ec2d7bbbf2c (\"dmaengine: sun6i-dma: Support variable address widths using masks\")"
+      }
     },
     {
       "file": "0092-a733-dma--dmaengine-sun6i-dma-add-num_channels_per_reg-for-flexible-interrupt-mapping.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-dma/dmaengine-sun6i-dma-add-num_channels_per_reg-for-flexible-interrupt-mapping.patch",
       "description": "dmaengine: sun6i-dma: Add num_channels_per_reg for flexible interrupt mapping",
-      "stack": "a733-dma"
+      "stack": "a733-dma",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "9ab1198158a5 (\"dmaengine: sun6i-dma: Add num_channels_per_reg for flexible interrupt mapping\")"
+      }
     },
     {
       "file": "0093-a733-dma--dt-bindings-dmaengine-sun50i-a64-dma-add-allwinner-sun60i-a733-dma-compatible-string.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-dma/dt-bindings-dmaengine-sun50i-a64-dma-add-allwinner-sun60i-a733-dma-compatible-string.patch",
       "description": "dt-bindings: dmaengine: sun50i-a64-dma: Add allwinner,sun60i-a733-dma compatible string",
-      "stack": "a733-dma"
+      "stack": "a733-dma",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "714f0410eaf0 (\"dt-bindings: dmaengine: sun50i-a64-dma: Add allwinner,sun60i-a733-dma compatible string\")"
+      }
     },
     {
       "file": "0094-a733-dma--dmaengine-sun6i-dma-implement-support-for-allwinner-a733-dma-controller.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-dma/dmaengine-sun6i-dma-implement-support-for-allwinner-a733-dma-controller.patch",
       "description": "dmaengine: sun6i-dma: Implement support for Allwinner A733 DMA controller",
-      "stack": "a733-dma"
+      "stack": "a733-dma",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "779867c3a530 (\"dmaengine: sun6i-dma: Implement support for Allwinner A733 DMA controller\")"
+      }
     },
     {
       "file": "0095-a733-dma-a7s--dmaengine-sun6i-dma-complete-the-channel-that-raised-the-interrupt.patch",
@@ -943,14 +1007,22 @@
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-pinctrl-withstand/pinctrl-sunxi-a733-leave-the-i-o-withstand-voltage-to-the-hardware.patch",
       "description": "pinctrl: sunxi: a733: Leave the I/O withstand voltage to the hardware",
-      "stack": "a733-pinctrl-withstand"
+      "stack": "a733-pinctrl-withstand",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "04b93ac5f082 (\"pinctrl: sunxi: use automatic voltage detection on A733\")"
+      }
     },
     {
       "file": "0136-a733-pinctrl-withstand--pinctrl-sunxi-a733-r-leave-the-i-o-withstand-voltage-to-the-hardware.patch",
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-pinctrl-withstand/pinctrl-sunxi-a733-r-leave-the-i-o-withstand-voltage-to-the-hardware.patch",
       "description": "pinctrl: sunxi: a733-r: Leave the I/O withstand voltage to the hardware",
-      "stack": "a733-pinctrl-withstand"
+      "stack": "a733-pinctrl-withstand",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "04b93ac5f082 (\"pinctrl: sunxi: use automatic voltage detection on A733\")"
+      }
     },
     {
       "file": "0137-a733-pinctrl-pf-withstand--pinctrl-sunxi-a733-set-the-withstand-mode-of-bank-pf-with-its-supply.patch",
@@ -1048,7 +1120,11 @@
       "layer": "optional",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-audio/asoc-dt-bindings-sun4i-i2s-add-the-allwinner-a733.patch",
       "description": "ASoC: dt-bindings: sun4i-i2s: Add the Allwinner A733",
-      "stack": "a733-audio"
+      "stack": "a733-audio",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "75e4f38f2c96 (\"ASoC: dt-bindings: sun4i-i2s: Add Allwinner A733 compatible\")"
+      }
     },
     {
       "file": "0151-a733-audio--asoc-dt-bindings-sun4i-spdif-add-the-allwinner-a733.patch",
@@ -1062,7 +1138,11 @@
       "layer": "optional",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/a733-audio/asoc-dt-bindings-sun50i-dmic-add-the-allwinner-a733.patch",
       "description": "ASoC: dt-bindings: sun50i-dmic: Add the Allwinner A733",
-      "stack": "a733-audio"
+      "stack": "a733-audio",
+      "supersededIn": {
+        "version": "7.4",
+        "by": "afb974df932a (\"ASoC: dt-bindings: sun50i-h6-dmic: Add Allwinner A733 compatible\")"
+      }
     },
     {
       "file": "0153-a733-audio--arm64-dts-allwinner-a733-add-the-audio-controllers.patch",
@@ -2619,6 +2699,12 @@
       "layer": "base",
       "origin": "this repository",
       "description": "dt-bindings: pinctrl: sun55i-a523: Allow GPIO hogs"
+    },
+    {
+      "file": "a733-arm64-dts-allwinner-a733-list-the-pin-interrupts-from-bank-pb.patch",
+      "layer": "base",
+      "origin": "this repository",
+      "description": "arm64: dts: allwinner: a733: List the pin interrupts from bank PB"
     },
     {
       "file": "0373-a733-ccu-audio-rates--clk-sunxi-ng-a733-add-a-pll_audio0-point-for-32-khz-and-192-khz.patch",

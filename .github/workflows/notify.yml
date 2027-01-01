@@ -1,0 +1,40 @@
+name: notify
+
+# Sends an event to the notifiers of the repository (ci/notify.sh) when one
+# of the workflows below fails on main or develop, and when it works again:
+# see ci/notify-run.sh for what is sent and how often. build and release are
+# also started by other workflows, with the workflow token, and report from
+# their own last job. A kernel release held
+# back by the patches is not a failed run: kernel-bump sends that one.
+#
+# Started by hand, it sends a test event.
+on:
+  workflow_run:
+    workflows: [kernel-bump, ci, readme]
+    types: [completed]
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  notify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NOTIFY_CONFIG: ${{ secrets.NOTIFY_CONFIG }}
+      NOTIFY_TOKEN: ${{ secrets.NOTIFY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Send a test event
+        if: github.event_name == 'workflow_dispatch'
+        run: ci/notify.sh test "Test event from the workflows."
+      - name: Report the run
+        if: github.event_name == 'workflow_run'
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: ci/notify-run.sh "$RUN_ID"

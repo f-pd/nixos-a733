@@ -33,7 +33,7 @@ Assisted-by: LLM
  1 file changed, 4 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/gpu/drm/sun4i/sun4i_hdmi_enc.c b/drivers/gpu/drm/sun4i/sun4i_hdmi_enc.c
-index 97253d631b2b..565a534c4dea 100644
+index 721cd327b..1c506af9a 100644
 --- a/drivers/gpu/drm/sun4i/sun4i_hdmi_enc.c
 +++ b/drivers/gpu/drm/sun4i/sun4i_hdmi_enc.c
 @@ -20,6 +20,7 @@
@@ -55,16 +55,16 @@ index 97253d631b2b..565a534c4dea 100644
  static const struct drm_encoder_helper_funcs sun4i_hdmi_helper_funcs = {
  	.atomic_disable	= sun4i_hdmi_disable,
  	.atomic_enable	= sun4i_hdmi_enable,
-@@ -514,7 +511,7 @@ static int sun4i_hdmi_bind(struct device *dev, struct device *master,
+@@ -520,7 +517,7 @@ static int sun4i_hdmi_bind(struct device *dev, struct device *master,
  	u32 reg;
  	int ret;
  
--	hdmi = devm_kzalloc(dev, sizeof(*hdmi), GFP_KERNEL);
+-	hdmi = devm_kzalloc_obj(dev, *hdmi);
 +	hdmi = drmm_kzalloc(drm, sizeof(*hdmi), GFP_KERNEL);
  	if (!hdmi)
  		return -ENOMEM;
  	dev_set_drvdata(dev, hdmi);
-@@ -627,8 +624,8 @@ static int sun4i_hdmi_bind(struct device *dev, struct device *master,
+@@ -633,8 +630,8 @@ static int sun4i_hdmi_bind(struct device *dev, struct device *master,
  
  	drm_encoder_helper_add(&hdmi->encoder,
  			       &sun4i_hdmi_helper_funcs);
@@ -75,7 +75,7 @@ index 97253d631b2b..565a534c4dea 100644
  	if (ret) {
  		dev_err(dev, "Couldn't initialise the HDMI encoder\n");
  		goto err_put_ddc_i2c;
-@@ -687,7 +684,6 @@ static int sun4i_hdmi_bind(struct device *dev, struct device *master,
+@@ -685,7 +682,6 @@ static int sun4i_hdmi_bind(struct device *dev, struct device *master,
  
  err_cleanup_connector:
  	cec_delete_adapter(hdmi->cec_adap);

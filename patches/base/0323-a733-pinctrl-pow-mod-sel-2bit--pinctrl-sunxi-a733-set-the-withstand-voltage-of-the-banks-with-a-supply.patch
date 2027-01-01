@@ -35,17 +35,18 @@ kept the value of the boot chain.
 
 Assisted-by: LLM
 ---
- drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c | 8 ++++++++
- 1 file changed, 8 insertions(+)
+ drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c b/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
-index 3b8d7dda66fc..c54d1744d152 100644
+index 07e46890c..b30f614f2 100644
 --- a/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
 +++ b/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
-@@ -24,6 +24,14 @@ static const u8 a733_irq_bank_muxes[SUNXI_PINCTRL_MAX_BANKS] =
- static struct sunxi_pinctrl_desc a733_pinctrl_data = {
- 	.irq_banks = 11,
+@@ -28,7 +28,14 @@ static struct sunxi_pinctrl_desc a733_pinctrl_data = {
+ 	.irq_banks = ARRAY_SIZE(a733_irq_bank_map),
+ 	.irq_bank_map = a733_irq_bank_map,
  	.pf_power_source = true,
+-	.io_bias_cfg_variant = BIAS_VOLTAGE_PIO_POW_AUTO,
 +	.io_bias_cfg_variant = BIAS_VOLTAGE_PIO_POW_MODE_SEL_2BIT,
 +	/*
 +	 * PC, PD, PE, PG, PH, PJ, PK. PF follows its supply switch, see

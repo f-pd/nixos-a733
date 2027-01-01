@@ -20,14 +20,14 @@ Assisted-by: LLM
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/gpu/img,powervr-rogue.yaml b/Documentation/devicetree/bindings/gpu/img,powervr-rogue.yaml
-index e9218e0f363d..3c658926300c 100644
+index 600445cd5..15fe180ff 100644
 --- a/Documentation/devicetree/bindings/gpu/img,powervr-rogue.yaml
 +++ b/Documentation/devicetree/bindings/gpu/img,powervr-rogue.yaml
-@@ -37,6 +37,7 @@ properties:
+@@ -42,6 +42,7 @@ properties:
            - const: img,img-rogue
        - items:
            - enum:
 +              - allwinner,sun60i-a733-gpu
+               - spacemit,k3-gpu
                - thead,th1520-gpu
            - const: img,img-bxm-4-64
-           - const: img,img-rogue

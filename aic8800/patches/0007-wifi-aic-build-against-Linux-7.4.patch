@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alessio Corsi <alessio.corsi@gmail.com>
+Date: Fri, 1 Jan 2027 19:45:00 +0100
+Subject: [PATCH] wifi: aic: build against Linux 7.4
+
+The key operations of cfg80211 take the type of the key instead of a
+pairwise flag, and a new type: the group key that protects control
+frames, which shares its indexes 0 and 1 with the ordinary group keys.
+The firmware has no such protection. Refuse that type, so that its
+removal does not take the group key with the same index.
+---
+ aic8800_fdrv/rwnx_main.c | 19 ++++++++++++++-----
+ 1 file changed, 14 insertions(+), 5 deletions(-)
+
+diff --git a/aic8800_fdrv/rwnx_main.c b/aic8800_fdrv/rwnx_main.c
+index a70c032..b08d278 100644
+--- a/aic8800_fdrv/rwnx_main.c
++++ b/aic8800_fdrv/rwnx_main.c
+@@ -1973,7 +1973,7 @@ static bool key_flag;
+  */
+ static int rwnx_cfg80211_add_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 				 int link_id,
+-				 u8 key_index, bool pairwise,
++				 u8 key_index, enum nl80211_key_type type,
+ 				 const u8 *mac_addr, struct key_params *params)
+ {
+ 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+@@ -1987,6 +1987,10 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 
+ 	RWNX_DBG(RWNX_FN_ENTRY_STR);
+ 
++	/* The firmware has no control frame protection. */
++	if (type == NL80211_KEYTYPE_CIGTK)
++		return -EOPNOTSUPP;
++
+ 	if (mac_addr) {
+ 		sta = rwnx_get_sta(rwnx_hw, mac_addr);
+ 		if (!sta)
+@@ -2043,7 +2047,8 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 
+ 	key_flag = false;
+ 	error = rwnx_send_key_add(rwnx_hw, vif->vif_index,
+-				  (sta ? sta->sta_idx : 0xFF), pairwise,
++				  (sta ? sta->sta_idx : 0xFF),
++				  type == NL80211_KEYTYPE_PAIRWISE,
+ 				  (u8 *)params->key, params->key_len,
+ 				  key_index, cipher, &key_add_cfm);
+ 	if (error)
+@@ -2070,7 +2075,7 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+  */
+ static int rwnx_cfg80211_get_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 				 int link_id,
+-				 u8 key_index, bool pairwise,
++				 u8 key_index, enum nl80211_key_type type,
+ 				 const u8 *mac_addr, void *cookie,
+ 				 void (*callback)(void *cookie, struct key_params *))
+ {
+@@ -2084,7 +2089,7 @@ static int rwnx_cfg80211_get_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+  */
+ static int rwnx_cfg80211_del_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 				 int link_id,
+-				 u8 key_index, bool pairwise,
++				 u8 key_index, enum nl80211_key_type type,
+ 				 const u8 *mac_addr)
+ {
+ 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+@@ -2094,6 +2099,10 @@ static int rwnx_cfg80211_del_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 	struct rwnx_sta *sta = NULL;
+ 	struct rwnx_key *rwnx_key;
+ 
++	/* Never installed: do not take the group key with the same index. */
++	if (type == NL80211_KEYTYPE_CIGTK)
++		return -ENOENT;
++
+ 	if (!key_flag && vif->wdev.iftype == NL80211_IFTYPE_STATION)
+ 		return 0;
+ 
+@@ -2227,7 +2236,7 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
+ 		key_params.seq_len = 0;
+ 		key_params.cipher = sme->crypto.cipher_group;
+ 		rwnx_cfg80211_add_key(wiphy, &rwnx_vif->wdev, 0,
+-				      sme->key_idx, false, NULL, &key_params);
++				      sme->key_idx, NL80211_KEYTYPE_GROUP, NULL, &key_params);
+ 	} else if (sme->auth_type == NL80211_AUTHTYPE_SAE &&
+ 		 !(sme->flags & CONNECT_REQ_EXTERNAL_AUTH_SUPPORT)) {
+ 		netdev_err(dev,

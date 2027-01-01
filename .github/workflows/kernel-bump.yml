@@ -33,17 +33,6 @@ jobs:
           NOTES_DIR: ${{ runner.temp }}/kernel-bump
         run: ci/kernel-bump.sh
 
-      - name: Report releases the patches do not apply on
-        if: steps.bump.outputs.blocked != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BLOCKED: ${{ steps.bump.outputs.blocked }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          for v in $BLOCKED; do
-            ONCE=1 NOTES="$RUNNER_TEMP/kernel-bump/$v.md" ci/report-failure.sh "$v" "$RUN_URL"
-          done
-
       - name: Commit the new pin
         if: steps.bump.outputs.changed == 'true'
         env:
@@ -78,3 +67,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ci/ensure-build.sh develop
+
+      # Last, so that an alert that cannot be sent turns the run red without
+      # holding back the bumps and the build.
+      - name: Report releases the patches do not apply on
+        if: always() && steps.bump.outputs.blocked != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BLOCKED: ${{ steps.bump.outputs.blocked }}
+          NOTIFY_CONFIG: ${{ secrets.NOTIFY_CONFIG }}
+          NOTIFY_TOKEN: ${{ secrets.NOTIFY_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for v in $BLOCKED; do
+            NOTIFY=1 ONCE=1 NOTES="$RUNNER_TEMP/kernel-bump/$v.md" ci/report-failure.sh "$v" "$RUN_URL"
+          done

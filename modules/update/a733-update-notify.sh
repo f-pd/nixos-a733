@@ -24,7 +24,11 @@ secret() {
 setting() { jq -r ".${1} // empty" <<< "$2"; }
 
 title() { jq -r '"\(.host): \(.kind)"'; }
-text() { jq -r '.summary + (if .reason then "\nReason: " + .reason else "" end) + "\nRunning: " + .running'; }
+text() {
+  jq -r '[.summary,
+    (if .reason then "Reason: " + .reason else empty end),
+    (if .running then "Running: " + .running else empty end)] | join("\n")'
+}
 
 send_ntfy() {
   local cfg=$1 ev token
@@ -106,7 +110,7 @@ for ev in "$OUTBOX"/*.json; do
     if "send_$kind" "$cfg" < "$ev"; then
       touch "$mark"
     else
-      echo "a733-update-notify: $name ($kind) failed, will retry" >&2
+      echo "a733-update-notify: $name failed, will retry" >&2
       done_all=0
       failed=1
     fi

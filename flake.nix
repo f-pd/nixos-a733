@@ -166,6 +166,9 @@
       checks.x86_64-linux.first-login = import ./modules/welcome-test.nix {
         pkgs = nixpkgs.legacyPackages.x86_64-linux;
       };
+      checks.x86_64-linux.update = import ./modules/update-test.nix {
+        pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      };
 
       formatter.${system} = pkgs.nixfmt-tree;
       formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixfmt-tree;

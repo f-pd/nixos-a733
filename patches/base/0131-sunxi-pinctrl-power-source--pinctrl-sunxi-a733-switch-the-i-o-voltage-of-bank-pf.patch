@@ -26,24 +26,24 @@ that asks for it binds.
 Assisted-by: LLM
 ---
  drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c |  1 +
- drivers/pinctrl/sunxi/pinctrl-sunxi.c       | 33 +++++++++++++++++++++
- drivers/pinctrl/sunxi/pinctrl-sunxi.h       |  3 ++
+ drivers/pinctrl/sunxi/pinctrl-sunxi.c       | 33 ++++++++++++++++++++++++
+ drivers/pinctrl/sunxi/pinctrl-sunxi.h       |  3 +++
  3 files changed, 37 insertions(+)
 
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c b/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
-index 0841c04278ca..6c0eed5ce933 100644
+index 50faeb14f..07e46890c 100644
 --- a/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
 +++ b/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
-@@ -23,6 +23,7 @@ static const u8 a733_irq_bank_muxes[SUNXI_PINCTRL_MAX_BANKS] =
- 
+@@ -27,6 +27,7 @@ static const unsigned int a733_irq_bank_map[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
  static struct sunxi_pinctrl_desc a733_pinctrl_data = {
- 	.irq_banks = 11,
+ 	.irq_banks = ARRAY_SIZE(a733_irq_bank_map),
+ 	.irq_bank_map = a733_irq_bank_map,
 +	.pf_power_source = true,
- 	.io_bias_cfg_variant = BIAS_VOLTAGE_PIO_POW_MODE_SEL,
+ 	.io_bias_cfg_variant = BIAS_VOLTAGE_PIO_POW_AUTO,
  };
  
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sunxi.c b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
-index 6fcf957e008a..6c2ae87500b7 100644
+index 278a44e51..55740ef9f 100644
 --- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
 +++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
 @@ -670,6 +670,30 @@ static int sunxi_pconf_group_get(struct pinctrl_dev *pctldev,
@@ -94,7 +94,7 @@ index 6fcf957e008a..6c2ae87500b7 100644
  		if (ret < 0)
  			return ret;
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sunxi.h b/drivers/pinctrl/sunxi/pinctrl-sunxi.h
-index 7c2f29e75519..0b5ab96ab0ed 100644
+index 50b4b70e8..75bd56a80 100644
 --- a/drivers/pinctrl/sunxi/pinctrl-sunxi.h
 +++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.h
 @@ -107,6 +107,8 @@
@@ -106,7 +106,7 @@ index 7c2f29e75519..0b5ab96ab0ed 100644
  
  #define PIO_BANK_K_OFFSET		0x500
  
-@@ -154,6 +156,7 @@ struct sunxi_pinctrl_desc {
+@@ -156,6 +158,7 @@ struct sunxi_pinctrl_desc {
  	const unsigned int		*irq_bank_map;
  	bool				irq_read_needs_mux;
  	bool				disable_strict_mode;

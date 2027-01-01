@@ -22,22 +22,22 @@ delay properties at the top level and keep their limits per compatible.
 Reviewed-by: Rob Herring (Arm) <robh@kernel.org>
 Signed-off-by: Jerome Brunet <jbrunet@baylibre.com>
 ---
- .../net/allwinner,sun8i-a83t-emac.yaml        | 142 ++++++++++++++++--
+ .../bindings/net/allwinner,sun8i-a83t-emac.yaml | 142 ++++++++++++++++---
  1 file changed, 126 insertions(+), 16 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml b/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml
-index 323a669fa982..a4e0d9b760fe 100644
+index 2cae0133b..fa28df89b 100644
 --- a/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml
 +++ b/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml
-@@ -22,6 +22,7 @@ select:
-           - allwinner,sun8i-v3s-emac
+@@ -23,6 +23,7 @@ select:
            - allwinner,sun50i-a64-emac
+           - allwinner,sun50i-h616-emac1
            - allwinner,sun55i-a523-gmac200
 +          - allwinner,sun60i-a733-gmac210
    required:
      - compatible
  
-@@ -44,25 +45,38 @@ properties:
+@@ -46,25 +47,38 @@ properties:
        - items:
            - const: allwinner,sun55i-a523-gmac200
            - const: snps,dwmac-4.20a
@@ -80,7 +80,7 @@ index 323a669fa982..a4e0d9b760fe 100644
  
    phy-supply:
      description: PHY regulator
-@@ -76,6 +90,18 @@ properties:
+@@ -78,6 +92,18 @@ properties:
        Phandle to the device containing the EMAC or GMAC clock
        register
  
@@ -99,7 +99,7 @@ index 323a669fa982..a4e0d9b760fe 100644
  required:
    - compatible
    - reg
-@@ -87,7 +113,6 @@ required:
+@@ -89,7 +115,6 @@ required:
    - reset-names
    - phy-handle
    - phy-mode
@@ -107,7 +107,7 @@ index 323a669fa982..a4e0d9b760fe 100644
  
  allOf:
    - $ref: snps,dwmac.yaml#
-@@ -215,6 +240,34 @@ allOf:
+@@ -228,6 +253,34 @@ allOf:
              - mdio-parent-bus
              - mdio@1
  
@@ -142,7 +142,7 @@ index 323a669fa982..a4e0d9b760fe 100644
    - if:
        properties:
          compatible:
-@@ -222,32 +275,60 @@ allOf:
+@@ -235,32 +288,60 @@ allOf:
              const: allwinner,sun55i-a523-gmac200
      then:
        properties:
@@ -214,7 +214,7 @@ index 323a669fa982..a4e0d9b760fe 100644
          power-domains: false
  
  unevaluatedProperties: false
-@@ -412,4 +493,33 @@ examples:
+@@ -425,4 +506,33 @@ examples:
              };
          };
      };

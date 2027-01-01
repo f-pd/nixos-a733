@@ -31,12 +31,12 @@ controller, the code is compiled only.
 
 Assisted-by: LLM
 ---
- drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c | 114 +++++++++++++++-----------
+ drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c | 114 ++++++++++++++++-------------
  drivers/gpu/drm/sun4i/sun8i_dw_hdmi.h |   1 +
  2 files changed, 65 insertions(+), 50 deletions(-)
 
 diff --git a/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c b/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c
-index bd3923ef5a41..43aebfecc9d8 100644
+index cf1994341..43aebfecc 100644
 --- a/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c
 +++ b/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c
 @@ -8,6 +8,7 @@
@@ -64,7 +64,7 @@ index bd3923ef5a41..43aebfecc9d8 100644
 -	if (!pdev->dev.of_node)
 -		return -ENODEV;
 -
--	hdmi = devm_kzalloc(&pdev->dev, sizeof(*hdmi), GFP_KERNEL);
+-	hdmi = devm_kzalloc_obj(&pdev->dev, *hdmi);
 -	if (!hdmi)
 -		return -ENOMEM;
 -
@@ -212,7 +212,7 @@ index bd3923ef5a41..43aebfecc9d8 100644
  	.mode_valid = sun8i_dw_hdmi_mode_valid_a83t,
  };
 diff --git a/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.h b/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.h
-index ab80d52a70bb..f6eb3f619b83 100644
+index ab80d52a7..f6eb3f619 100644
 --- a/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.h
 +++ b/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.h
 @@ -181,6 +181,7 @@ struct sun8i_dw_hdmi {

@@ -17,6 +17,7 @@ port keeps it building and running (`tcmichals/cubie-a5e`, `aic8800-rfcv3`).
 | `0001` | builds against Linux 7.3 (cfg80211 cookies, `cfg80211_probe_status` link ID) |
 | `0002` | loads the Bluetooth firmware over SDIO, as the manufacturer's driver does; turns its low power mode off |
 | `0003` | looks for the firmware in `aic/aic8800d80/`, the linux-firmware layout |
+| `0007` | builds against Linux 7.4 (cfg80211 key types); refuses the control frame key, which the firmware has no use for |
 
 `driver.nix` builds `aic8800_bsp` and `aic8800_fdrv` out of tree against the
 board kernel.

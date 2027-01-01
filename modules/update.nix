@@ -41,12 +41,16 @@ let
             "rejected"
             "skipped"
             "updated"
+            "failed"
+            "recovered"
             "test"
           ]
         );
         default = [
           "rejected"
           "skipped"
+          "failed"
+          "recovered"
           "test"
         ];
         description = "Kinds of event sent to this notifier.";
@@ -148,9 +152,6 @@ let
         "${cfg.health.command}";
     A733_UPDATE_LED = lib.optionalString (cfg.led.path != null) cfg.led.path;
     A733_UPDATE_LED_TRIGGER = cfg.led.trigger;
-    A733_UPDATE_DTB = lib.optionalString (
-      config.hardware.a733.deviceTree != null
-    ) config.hardware.a733.deviceTree;
     A733_UPDATE_NOTIFY = "${notifyJson}";
   };
 
@@ -171,6 +172,17 @@ let
     text = exports + builtins.readFile ./update/a733-update-notify.sh;
   };
 
+  watch = pkgs.writeShellApplication {
+    name = "a733-update-watch";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gawk
+      jq
+      config.systemd.package
+    ];
+    text = exports + builtins.readFile ./update/a733-update-watch.sh;
+  };
+
   update = pkgs.writeShellApplication {
     name = "a733-update";
     runtimeInputs = with pkgs; [
@@ -183,7 +195,6 @@ let
       gnused
       iproute2
       jq
-      kexec-tools
       config.nix.package
       config.systemd.package
       util-linux
@@ -191,12 +202,14 @@ let
     ];
     text = exports + builtins.readFile ./update/a733-update.sh;
   };
+
+  watching = cfg.watchUnits && cfg.notify != { };
 in
 {
   options.hardware.a733.update = {
     enable = lib.mkEnableOption ''
       unattended updates from the releases of nixos-a733: each new
-      generation is tried (in place, or through kexec when the kernel
+      generation is tried (in place, or with a restart when the kernel
       changes) and kept only if it passes the health check. A failure turns
       the status LED on, shows in "a733-update status" and the login screen,
       and goes to the notifiers. The board never writes to the registry or
@@ -312,6 +325,33 @@ in
       };
     };
 
+    watchUnits = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Look for failed systemd units every five minutes and send an event
+        when one fails and when it works again. Only with a notifier set.
+      '';
+    };
+
+    heartbeat = {
+      urlFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = ''
+          File holding a URL requested at every interval. A board that hangs
+          or loses power cannot send an event: a service at that URL, outside
+          the board, can notice that the requests stopped. null requests
+          nothing.
+        '';
+      };
+      interval = lib.mkOption {
+        type = lib.types.str;
+        default = "5min";
+        description = "Time between two requests (systemd time span).";
+      };
+    };
+
     notify = lib.mkOption {
       type = lib.types.attrsOf notifier;
       default = { };
@@ -358,6 +398,29 @@ in
       };
     };
 
+    # First thing in a generation on trial: whatever happens to it from here
+    # on, the next start is the previous generation.
+    systemd.services.a733-update-fallback = {
+      description = "Keep the previous generation as the default during a trial";
+      wantedBy = [ "sysinit.target" ];
+      after = [ "local-fs.target" ];
+      before = [
+        "sysinit.target"
+        "shutdown.target"
+      ];
+      conflicts = [ "shutdown.target" ];
+      restartIfChanged = false;
+      unitConfig = {
+        DefaultDependencies = false;
+        ConditionPathExists = "/var/lib/a733-update/trial";
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${update}/bin/a733-update fallback";
+      };
+    };
+
     # Every boot: end an open trial, keep the LED on while an alert stands.
     systemd.services.a733-update-confirm = {
       description = "End the trial of a new nixos-a733 generation";
@@ -381,7 +444,7 @@ in
     # into the default one.
     systemd.services.a733-update-trial-guard = {
       description = "Give up a trial that did not end";
-      unitConfig.ConditionKernelCommandLine = "a733.trial";
+      unitConfig.ConditionPathExists = "/var/lib/a733-update/trial";
       serviceConfig = {
         Type = "oneshot";
         ExecStart = pkgs.writeShellScript "a733-update-trial-guard" ''
@@ -394,7 +457,7 @@ in
     };
     systemd.timers.a733-update-trial-guard = {
       wantedBy = [ "timers.target" ];
-      unitConfig.ConditionKernelCommandLine = "a733.trial";
+      unitConfig.ConditionPathExists = "/var/lib/a733-update/trial";
       timerConfig.OnBootSec = "${toString (cfg.health.timeout + 900)}s";
     };
 
@@ -412,6 +475,44 @@ in
       timerConfig = {
         OnBootSec = "5min";
         OnUnitActiveSec = "1h";
+      };
+    };
+
+    systemd.services.a733-update-watch = lib.mkIf watching {
+      description = "Look for failed units";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${watch}/bin/a733-update-watch";
+      };
+    };
+    systemd.timers.a733-update-watch = lib.mkIf watching {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "3min";
+        OnUnitActiveSec = "5min";
+      };
+    };
+
+    # The URL is a secret: read from its file, never on a command line.
+    systemd.services.a733-heartbeat = lib.mkIf (cfg.heartbeat.urlFile != null) {
+      description = "Sign of life of the board";
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        # A missed request is for the other side to notice, not a failed unit.
+        ExecStart = "-${pkgs.writeShellScript "a733-heartbeat" ''
+          printf 'url = "%s"\n' "$(${pkgs.coreutils}/bin/tr -d '\n' < ${lib.escapeShellArg cfg.heartbeat.urlFile})" |
+            ${pkgs.curl}/bin/curl -fsS -m 20 --retry 3 -o /dev/null -K -
+        ''}";
+      };
+    };
+    systemd.timers.a733-heartbeat = lib.mkIf (cfg.heartbeat.urlFile != null) {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "1min";
+        OnUnitActiveSec = cfg.heartbeat.interval;
+        AccuracySec = "10s";
       };
     };
   };

@@ -10,6 +10,7 @@ on:
       - flake.nix
       - flake.lock
       - kernel/**
+      - aic8800/**
       - patches/**
       - bootloader/**
       - modules/**
@@ -279,6 +280,9 @@ jobs:
           enable_kvm: true
       - name: Go through the first login
         run: nix build -L .#checks.x86_64-linux.first-login --option extra-system-features "nixos-test kvm"
+      # A new generation that fails or hangs must give way to the last one.
+      - name: Try new generations with a733-update
+        run: nix build -L .#checks.x86_64-linux.update --option extra-system-features "nixos-test kvm"
 
   # Phase 3: manufacturer kernel, U-Boot and boot blobs. The image is kept as a
   # workflow artifact, ready to write to an SD card.
@@ -407,3 +411,23 @@ jobs:
             gh workflow run release.yml --ref main
           fi
           ci/rc.sh report "$GITHUB_SHA" "$(jq -r .version kernel/version.json)" "$RUNNER_TEMP/verdict.md"
+
+  # Last, whatever happened: tells the notifiers when this breaks and when it
+  # works again (ci/notify-run.sh).
+  notify:
+    needs: [plan, mainline, firmware, first-login, vendor-uboot, vendor, release-gate]
+    if: always() && (github.ref_name == 'main' || github.ref_name == 'develop')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Report the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTIFY_CONFIG: ${{ secrets.NOTIFY_CONFIG }}
+          NOTIFY_TOKEN: ${{ secrets.NOTIFY_TOKEN }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: ci/notify-run.sh "$GITHUB_RUN_ID" "$RESULTS"
