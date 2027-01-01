@@ -52,7 +52,7 @@ index 62d50fb58677..99b6158bcfaf 100644
  				       struct mmc_request *req)
  {
  	u32 arg, cmd_val, ri;
-@@ -535,15 +536,21 @@ static void sunxi_mmc_send_manual_stop(struct sunxi_mmc_host *host,
+@@ -535,17 +536,23 @@ static void sunxi_mmc_send_manual_stop(struct sunxi_mmc_host *host,
  		 time_before(jiffies, expire));
  
  	if (!(ri & SDXC_COMMAND_DONE) || (ri & SDXC_INTERRUPT_ERROR_BIT)) {
@@ -62,17 +62,21 @@ index 62d50fb58677..99b6158bcfaf 100644
 +			ri, mmc_readl(host, REG_STAS),
 +			mmc_readl(host, REG_CMDR));
  		if (req->stop)
- 			req->stop->resp[0] = -ETIMEDOUT;
+ 			req->stop->error = -ETIMEDOUT;
 -	} else {
--		if (req->stop)
+-		if (req->stop) {
 -			req->stop->resp[0] = mmc_readl(host, REG_RESP0);
+-			req->stop->error = 0;
+-		}
 +		mmc_writel(host, REG_RINTR, 0xffff);
 +		return false;
++	}
++
++	if (req->stop) {
++		req->stop->resp[0] = mmc_readl(host, REG_RESP0);
++		req->stop->error = 0;
  	}
  
-+	if (req->stop)
-+		req->stop->resp[0] = mmc_readl(host, REG_RESP0);
-+
  	mmc_writel(host, REG_RINTR, 0xffff);
 +	return true;
  }
