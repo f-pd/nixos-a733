@@ -26,10 +26,10 @@ Assisted-by: LLM
  2 files changed, 21 insertions(+)
 
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sunxi.c b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
-index 01dd93a3a5b3..45308bbe2e66 100644
+index 8cb5f5f79..6886ae8c2 100644
 --- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
 +++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
-@@ -922,6 +922,20 @@ static int sunxi_pinctrl_set_io_bias_cfg(struct sunxi_pinctrl *pctl,
+@@ -923,6 +923,20 @@ static int sunxi_pinctrl_set_io_bias_cfg(struct sunxi_pinctrl *pctl,
  		       pctl->membase + pctl->pow_mod_sel_offset);
  		raw_spin_unlock_irqrestore(&pctl->lock, flags);
  		return 0;
@@ -51,13 +51,13 @@ index 01dd93a3a5b3..45308bbe2e66 100644
  		return -EINVAL;
  	}
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sunxi.h b/drivers/pinctrl/sunxi/pinctrl-sunxi.h
-index fa9e30147fe2..d226cb86577e 100644
+index 8df1c38f3..5d36b391b 100644
 --- a/drivers/pinctrl/sunxi/pinctrl-sunxi.h
 +++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.h
-@@ -136,6 +136,12 @@ enum sunxi_desc_bias_voltage {
- 	 */
- 	BIAS_VOLTAGE_PIO_POW_MODE_CTL,
+@@ -138,6 +138,12 @@ enum sunxi_desc_bias_voltage {
  	BIAS_VOLTAGE_PIO_POW_MODE_CTL_INV,
+ 	/* Two-bit PIO_POW_MOD_SEL fields set to automatic voltage detection. */
+ 	BIAS_VOLTAGE_PIO_POW_AUTO,
 +	/*
 +	 * Bias voltage is set through two bits per bank in
 +	 * PIO_POW_MOD_SEL_REG, for the banks in io_bias_banks,
@@ -67,7 +67,7 @@ index fa9e30147fe2..d226cb86577e 100644
  };
  
  struct sunxi_desc_function {
-@@ -162,6 +168,7 @@ struct sunxi_pinctrl_desc {
+@@ -164,6 +170,7 @@ struct sunxi_pinctrl_desc {
  	bool				disable_strict_mode;
  	bool				pf_power_source;
  	enum sunxi_desc_bias_voltage	io_bias_cfg_variant;

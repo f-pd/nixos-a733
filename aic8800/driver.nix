@@ -1,6 +1,6 @@
 # aic8800_bsp and aic8800_fdrv, the AIC8800D80 SDIO driver AIC Semiconductor
 # submitted to linux-wireless, built out of tree against the board kernel.
-# patches/ makes it build on Linux 7.3, loads the Bluetooth firmware and
+# patches/ makes it build on Linux 7.4, loads the Bluetooth firmware and
 # takes the firmware from the linux-firmware layout (firmware.nix).
 {
   lib,
@@ -35,6 +35,7 @@ stdenv.mkDerivation {
     ./patches/0004-wifi-aic-wait-for-the-AIC8800D80-Bluetooth-core-to-p.patch
     ./patches/0005-wifi-aic-ignore-the-scan-confirmation-of-an-aborted-.patch
     ./patches/0006-wifi-aic-hold-the-receive-thread-until-it-is-stopped.patch
+    ./patches/0007-wifi-aic-build-against-Linux-7.4.patch
   ];
 
   hardeningDisable = [ "pic" ];

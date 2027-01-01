@@ -34,12 +34,12 @@ SDR104 all passed with the bank in its 1.8 V mode after each.
 
 Assisted-by: LLM
 ---
- drivers/pinctrl/sunxi/pinctrl-sunxi.c | 70 ++++++++++++++++++++++++++-
+ drivers/pinctrl/sunxi/pinctrl-sunxi.c | 70 +++++++++++++++++++++++++++++-
  drivers/pinctrl/sunxi/pinctrl-sunxi.h |  4 ++
  2 files changed, 73 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sunxi.c b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
-index 6c2ae87500b7..01dd93a3a5b3 100644
+index 55740ef9f..8cb5f5f79 100644
 --- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
 +++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
 @@ -10,11 +10,13 @@
@@ -145,9 +145,9 @@ index 6c2ae87500b7..01dd93a3a5b3 100644
  	return 0;
  }
  
-@@ -1720,6 +1786,8 @@ int sunxi_pinctrl_init_with_flags(struct platform_device *pdev,
- 	if (IS_ERR(clk))
- 		return PTR_ERR(clk);
+@@ -1722,6 +1788,8 @@ int sunxi_pinctrl_init_with_flags(struct platform_device *pdev,
+ 	if (desc->io_bias_cfg_variant == BIAS_VOLTAGE_PIO_POW_AUTO)
+ 		writel(0x55555555, pctl->membase + pctl->pow_mod_sel_offset);
  
 +	sunxi_pf_withstand_init(pctl);
 +
@@ -155,7 +155,7 @@ index 6c2ae87500b7..01dd93a3a5b3 100644
  	 * Seed the output latch shadow from the hardware so pins the
  	 * bootloader left in output mode keep their state; see
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sunxi.h b/drivers/pinctrl/sunxi/pinctrl-sunxi.h
-index 0b5ab96ab0ed..fa9e30147fe2 100644
+index 75bd56a80..8df1c38f3 100644
 --- a/drivers/pinctrl/sunxi/pinctrl-sunxi.h
 +++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.h
 @@ -109,6 +109,10 @@

@@ -20,14 +20,14 @@ control registers by address. Bring back two fixes of the mainline driver
 that the rework had lost: the bound check of the H.264 reference index and
 the v4l2_fh_exit() on the error paths of a new context.
 ---
- drivers/staging/media/sunxi/cedrus/cedrus.c   | 112 ++++++++----------
- drivers/staging/media/sunxi/cedrus/cedrus.h   |  29 +++++
- .../media/sunxi/cedrus/cedrus_context.c       |   6 +-
- .../media/sunxi/cedrus/cedrus_dec_h264.c      |   3 +
+ drivers/staging/media/sunxi/cedrus/cedrus.c     | 112 +++++++++----------
+ drivers/staging/media/sunxi/cedrus/cedrus.h     |  29 +++++
+ .../staging/media/sunxi/cedrus/cedrus_context.c |   6 +-
+ .../media/sunxi/cedrus/cedrus_dec_h264.c        |   3 +
  4 files changed, 87 insertions(+), 63 deletions(-)
 
 diff --git a/drivers/staging/media/sunxi/cedrus/cedrus.c b/drivers/staging/media/sunxi/cedrus/cedrus.c
-index 25346bba9..82fcdb3cf 100644
+index b1153e7c5..c60c41849 100644
 --- a/drivers/staging/media/sunxi/cedrus/cedrus.c
 +++ b/drivers/staging/media/sunxi/cedrus/cedrus.c
 @@ -299,6 +299,16 @@ static int cedrus_resume(struct device *dev)
@@ -230,7 +230,7 @@ index 25346bba9..82fcdb3cf 100644
 +		.compatible	= "allwinner,sun60i-a733-video-encoder",
  		.data		= &cedrus_variant_sun60i_a733_enc,
  	},
- 	{ /* sentinel */ }
+ 	{
 diff --git a/drivers/staging/media/sunxi/cedrus/cedrus.h b/drivers/staging/media/sunxi/cedrus/cedrus.h
 index 14121ce40..1c7b96bcb 100644
 --- a/drivers/staging/media/sunxi/cedrus/cedrus.h

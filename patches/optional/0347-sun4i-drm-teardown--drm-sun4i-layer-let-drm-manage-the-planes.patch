@@ -35,11 +35,11 @@ this kind, the code is compiled only.
 
 Assisted-by: LLM
 ---
- drivers/gpu/drm/sun4i/sun4i_layer.c | 48 ++++++++++++++++-------------
+ drivers/gpu/drm/sun4i/sun4i_layer.c | 48 +++++++++++++++++---------------
  1 file changed, 26 insertions(+), 22 deletions(-)
 
 diff --git a/drivers/gpu/drm/sun4i/sun4i_layer.c b/drivers/gpu/drm/sun4i/sun4i_layer.c
-index d65587d96d9e..ad33bd82ecc5 100644
+index cdfefbeee..92c9ebe04 100644
 --- a/drivers/gpu/drm/sun4i/sun4i_layer.c
 +++ b/drivers/gpu/drm/sun4i/sun4i_layer.c
 @@ -10,6 +10,7 @@
@@ -50,7 +50,7 @@ index d65587d96d9e..ad33bd82ecc5 100644
  
  #include "sun4i_backend.h"
  #include "sun4i_frontend.h"
-@@ -114,13 +115,22 @@ static void sun4i_backend_layer_atomic_update(struct drm_plane *plane,
+@@ -109,13 +110,22 @@ static void sun4i_backend_layer_atomic_update(struct drm_plane *plane,
  static bool sun4i_layer_format_mod_supported(struct drm_plane *plane,
  					     uint32_t format, uint64_t modifier)
  {
@@ -80,21 +80,21 @@ index d65587d96d9e..ad33bd82ecc5 100644
  }
  
  static const struct drm_plane_helper_funcs sun4i_backend_layer_helper_funcs = {
-@@ -131,7 +141,6 @@ static const struct drm_plane_helper_funcs sun4i_backend_layer_helper_funcs = {
+@@ -126,7 +136,6 @@ static const struct drm_plane_helper_funcs sun4i_backend_layer_helper_funcs = {
  static const struct drm_plane_funcs sun4i_backend_layer_funcs = {
  	.atomic_destroy_state	= sun4i_backend_layer_destroy_state,
  	.atomic_duplicate_state	= sun4i_backend_layer_duplicate_state,
 -	.destroy		= drm_plane_cleanup,
  	.disable_plane		= drm_atomic_helper_disable_plane,
- 	.reset			= sun4i_backend_layer_reset,
+ 	.atomic_create_state	= sun4i_backend_layer_create_state,
  	.update_plane		= drm_atomic_helper_update_plane,
-@@ -196,14 +205,6 @@ static struct sun4i_layer *sun4i_layer_init_one(struct drm_device *drm,
+@@ -191,14 +200,6 @@ static struct sun4i_layer *sun4i_layer_init_one(struct drm_device *drm,
  	const uint32_t *formats = sun4i_layer_formats;
  	unsigned int formats_len = ARRAY_SIZE(sun4i_layer_formats);
  	struct sun4i_layer *layer;
 -	int ret;
 -
--	layer = devm_kzalloc(drm->dev, sizeof(*layer), GFP_KERNEL);
+-	layer = devm_kzalloc_obj(drm->dev, *layer);
 -	if (!layer)
 -		return ERR_PTR(-ENOMEM);
 -
@@ -103,7 +103,7 @@ index d65587d96d9e..ad33bd82ecc5 100644
  
  	if (IS_ERR_OR_NULL(backend->frontend)) {
  		formats = sun4i_backend_layer_formats;
-@@ -212,15 +213,18 @@ static struct sun4i_layer *sun4i_layer_init_one(struct drm_device *drm,
+@@ -207,15 +208,18 @@ static struct sun4i_layer *sun4i_layer_init_one(struct drm_device *drm,
  	}
  
  	/* possible crtcs are set later */

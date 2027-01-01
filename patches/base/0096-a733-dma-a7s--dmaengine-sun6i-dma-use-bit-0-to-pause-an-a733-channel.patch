@@ -23,10 +23,10 @@ Assisted-by: LLM
  1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/dma/sun6i-dma.c b/drivers/dma/sun6i-dma.c
-index abcef43dbe66..3e331714778d 100644
+index c3ca8e03d..6605814d0 100644
 --- a/drivers/dma/sun6i-dma.c
 +++ b/drivers/dma/sun6i-dma.c
-@@ -72,6 +72,7 @@
+@@ -74,6 +74,7 @@
  
  #define DMA_CHAN_PAUSE		0x04
  #define DMA_CHAN_PAUSE_PAUSE		BIT(1)
@@ -34,7 +34,7 @@ index abcef43dbe66..3e331714778d 100644
  #define DMA_CHAN_PAUSE_RESUME		0
  
  #define DMA_CHAN_LLI_ADDR	0x08
-@@ -162,6 +163,8 @@ struct sun6i_dma_config {
+@@ -164,6 +165,8 @@ struct sun6i_dma_config {
  	u32 irq_en_offset;
  	u32 irq_stat_offset;
  	u32 num_channels_per_reg;
@@ -43,8 +43,8 @@ index abcef43dbe66..3e331714778d 100644
  };
  
  /*
-@@ -942,7 +945,7 @@ static int sun6i_dma_pause(struct dma_chan *chan)
- 	dev_dbg(chan2dev(chan), "vchan %p: pause\n", &vchan->vc);
+@@ -939,7 +942,7 @@ static int sun6i_dma_pause(struct dma_chan *chan)
+ 	dev_dbg(dmaengine_chan_dev(chan), "vchan %p: pause\n", &vchan->vc);
  
  	if (pchan) {
 -		writel(DMA_CHAN_PAUSE_PAUSE,
@@ -52,7 +52,7 @@ index abcef43dbe66..3e331714778d 100644
  		       pchan->base + DMA_CHAN_PAUSE);
  	} else {
  		spin_lock(&sdev->lock);
-@@ -1351,6 +1354,7 @@ static struct sun6i_dma_config sun60i_a733_dma_cfg = {
+@@ -1348,6 +1351,7 @@ static struct sun6i_dma_config sun60i_a733_dma_cfg = {
  	.irq_en_offset   = DMA_IRQ_EN_OFFSET_A733,
  	.irq_stat_offset = DMA_IRQ_STAT_OFFSET_A733,
  	.num_channels_per_reg = DMA_IRQ_CHAN_NR_A733,
