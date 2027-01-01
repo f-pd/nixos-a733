@@ -42,8 +42,8 @@ Runs on the Orange Pi Zero 3W. Published under Releases.
 
 | Component | Version | Source |
 |-----------|---------|--------|
-| NixOS (nixpkgs) | `nixos-26.11` of 2026-12-30 | [`02a9f7a`](https://github.com/NixOS/nixpkgs/commit/02a9f7a576edafdffba565cbfd9fabf5996e88f6) |
-| Linux, latest stable | [7.3.9](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.9) | kernel.org, `kernel/version.json`, moved nightly by `kernel-bump` |
+| NixOS (nixpkgs) | `nixos-26.11` of 2026-12-31 | [`32495c7`](https://github.com/NixOS/nixpkgs/commit/32495c760d5d963a175b0048d9447612acc3574f) |
+| Linux, latest stable | [7.3.11](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.11) | kernel.org, `kernel/version.json`, moved nightly by `kernel-bump` |
 | A733 patches | 244 base, 160 optional | [`DockSeed/a7s-linux-mainline@4f20394`](https://github.com/DockSeed/a7s-linux-mainline/tree/4f20394e54890b41e25d035297fda01a2668b8e6), `patches/index.json` |
 | TF-A | [`3d425f4`](https://github.com/TrustedFirmware-A/trusted-firmware-a/commit/3d425f4f459820a44d24b23464dbc09d6baab7bb) + 18 patches | [`TrustedFirmware-A/trusted-firmware-a`](https://github.com/TrustedFirmware-A/trusted-firmware-a/tree/master) `master` |
 | U-Boot | [`d79733d`](https://github.com/radxa/u-boot/commit/d79733d67cc54120a7897f7dba9cb84611acfb4c) + 11 patches | [`radxa/u-boot`](https://github.com/radxa/u-boot/tree/u-boot-dlan17) `u-boot-dlan17` |

@@ -2210,7 +2210,11 @@
       "layer": "base",
       "origin": "https://github.com/DockSeed/a7s-linux-mainline/blob/4f20394e54890b41e25d035297fda01a2668b8e6/patches/gpiolib-hog/gpiolib-take-a-hog-s-line-from-the-controller-s-of_xlate.patch",
       "description": "gpiolib: take a hog's line from the controller's of_xlate()",
-      "stack": "gpiolib-hog"
+      "stack": "gpiolib-hog",
+      "supersededIn": {
+        "version": "7.3.10",
+        "by": "64b7a47c24cd (\"gpiolib: use the of_xlate() result when hogging lines\")"
+      }
     },
     {
       "file": "0317-a733-a7s-bank-supplies-2--arm64-dts-allwinner-a733-cubie-a7s-add-the-remaining-pin-bank-supplies.patch",
