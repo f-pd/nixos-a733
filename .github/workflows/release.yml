@@ -243,3 +243,23 @@ jobs:
             release.json:application/json \
             nixos-a733.tar.gz:application/gzip \
             nixpkgs.tar.gz:application/gzip
+
+  # Last, whatever happened: tells the notifiers when this breaks and when it
+  # works again (ci/notify-run.sh).
+  notify:
+    needs: [version, vendor-uboot, vendor-image, mainline-image, publish, pointer]
+    if: always() && (github.ref_name == 'main' || github.ref_name == 'develop')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Report the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTIFY_CONFIG: ${{ secrets.NOTIFY_CONFIG }}
+          NOTIFY_TOKEN: ${{ secrets.NOTIFY_TOKEN }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: ci/notify-run.sh "$GITHUB_RUN_ID" "$RESULTS"
