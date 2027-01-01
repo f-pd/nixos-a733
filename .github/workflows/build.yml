@@ -10,6 +10,7 @@ on:
       - flake.nix
       - flake.lock
       - kernel/**
+      - aic8800/**
       - patches/**
       - bootloader/**
       - modules/**
