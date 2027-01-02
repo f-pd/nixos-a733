@@ -206,9 +206,11 @@ jobs:
   # The release pointer the boards read (modules/update.nix): an OCI
   # artifact on GHCR with the version, this commit's source and the source
   # of its nixpkgs, tagged with the version and "latest". Boards pull it
-  # anonymously and never write anything back. Releases from main only.
+  # anonymously and never write anything back. Releases from main only, and
+  # only new ones: a change to the workflows alone leaves the boards be.
   pointer:
-    if: github.ref_name == 'main'
+    needs: version
+    if: github.ref_name == 'main' && needs.version.outputs.new == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
