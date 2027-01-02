@@ -193,6 +193,8 @@ let
       getent
       gnugrep
       gnused
+      gnutar
+      gzip
       iproute2
       jq
       config.nix.package

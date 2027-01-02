@@ -5,6 +5,15 @@
 let
   inherit (pkgs) lib;
   trial = "/var/lib/a733-update/trial";
+  # A release as a733-update downloads it, with two small flakes as sources.
+  release = pkgs.runCommand "a733-update-release" { } ''
+    mkdir -p $out source
+    echo '{ outputs = _: { }; }' > source/flake.nix
+    tar -czf $out/nixpkgs.tar.gz source
+    echo '{"nodes":{"nixpkgs":{"locked":{"rev":"2222222222222222222222222222222222222222","lastModified":1700000000}},"root":{"inputs":{"nixpkgs":"nixpkgs"}}},"root":"root","version":7}' > source/flake.lock
+    tar -czf $out/nixos-a733.tar.gz source
+    echo '{"version":"test","rev":"1111111111111111111111111111111111111111"}' > $out/release.json
+  '';
 in
 pkgs.testers.runNixOSTest {
   name = "a733-update";
@@ -35,6 +44,9 @@ pkgs.testers.runNixOSTest {
           units = [ "probe.service" ];
         };
       };
+      # On the disk of the machine, which does not see the store outside.
+      environment.etc.test-release.source = release;
+
       systemd.services.probe = {
         wantedBy = [ "multi-user.target" ];
         serviceConfig = {
@@ -89,12 +101,30 @@ pkgs.testers.runNixOSTest {
     base = running()
     assert default() == base
 
+    with subtest("the sources of a release are read from its archives"):
+        machine.succeed("mkdir -p /var/lib/a733-update/src && cp -rL /etc/test-release /var/lib/a733-update/src/test")
+        args = machine.succeed("a733-update nix-args /var/lib/a733-update/src/test").split("\n")
+        assert args[3].startswith("path:/nix/store/") and "rev=1111" in args[3], args
+        assert "rev=2222" in args[6] and "lastModified=1700000000" in args[6], args
+        for url in (args[3], args[6]):
+            machine.succeed(
+                f"nix --extra-experimental-features 'nix-command flakes' --option flake-registry \"\" flake prefetch '{url}' >&2"
+            )
+
+    with subtest("a run that stops on an error raises the alert, once"):
+        for _ in range(2):
+            machine.fail("systemctl start a733-update.service")
+        machine.succeed("test $(grep -c 'update failed' /var/lib/a733-update/alert) = 1")
+        machine.succeed("grep '^failed: a733-update failed' /var/lib/a733-update/last")
+        machine.succeed("a733-update ack")
+
     with subtest("a generation that works is kept"):
         good = start_trial("good")
         machine.wait_until_fails("test -e ${trial}", timeout=300)
         assert default() == good
         machine.fail("test -e /var/lib/a733-update/alert")
-        machine.succeed("systemctl reboot --no-block")
+        # Not at once: the shell has to answer before it goes down.
+        machine.succeed("systemd-run --on-active=2 systemctl reboot")
         next_start()
         assert running() == good
 

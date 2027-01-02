@@ -29,6 +29,10 @@ PROFILE=/nix/var/nix/profiles/system
 ALERT=$STATE/alert
 OUTBOX=$STATE/outbox
 LAST=$STATE/last
+BOOT=$(cat /proc/sys/kernel/random/boot_id)
+
+export NIX_CONFIG="extra-experimental-features = nix-command flakes
+${NIX_CONFIG:-}"
 
 log() { echo "a733-update: $*" >&2; }
 die() {
@@ -41,7 +45,8 @@ now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 # ------------------------------------------------------------------ events
 
 # event <kind> <summary> [key=value ...]: one JSON file in the outbox, sent
-# by "a733-update notify". Kinds: rejected, skipped, updated.
+# by "a733-update notify". Kinds: rejected, skipped, updated, failed,
+# recovered.
 event() {
   local kind=$1 summary=$2
   shift 2
@@ -74,6 +79,21 @@ alert() {
   led alert
 }
 
+# A run that stops on an error: told once, until one gets to its end again.
+run_failed() {
+  grep -qs ' update failed: ' "$ALERT" && return 0
+  local why="the update stopped with an error, see journalctl -u a733-update"
+  alert "update failed: $why"
+  event failed "a733-update failed" reason="$why"
+}
+
+run_worked() {
+  grep -qs ' update failed: ' "$ALERT" || return 0
+  sed -i '/ update failed: /d' "$ALERT"
+  [ -s "$ALERT" ] || ack
+  event recovered "a733-update works again"
+}
+
 # --------------------------------------------------------------- the source
 
 # Fetch the release pointer from the registry into $SRC/<digest>/ and print
@@ -85,8 +105,8 @@ fetch_release() {
   local repo=${rest%:*} tag=${rest##*:}
   [ "$tag" != "$rest" ] || tag=latest
   local token manifest digest dir
-  token=$(curl -fsS "https://$registry/token?scope=repository:$repo:pull" | jq -r .token)
-  manifest=$(curl -fsS -H "Authorization: Bearer $token" \
+  token=$(curl -fsS --retry 5 "https://$registry/token?scope=repository:$repo:pull" | jq -r .token)
+  manifest=$(curl -fsS --retry 5 -H "Authorization: Bearer $token" \
     -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
     "https://$registry/v2/$repo/manifests/$tag")
   digest=$(printf '%s' "$manifest" | sha256sum | cut -d' ' -f1)
@@ -99,7 +119,7 @@ fetch_release() {
       ldigest=$(jq -r .digest <<< "$layer")
       name=$(jq -r '.annotations["org.opencontainers.image.title"]' <<< "$layer")
       case $name in */* | .* | "") die "bad layer name in the release: $name" ;; esac
-      curl -fsSL -H "Authorization: Bearer $token" -o "$dir.part/$name" \
+      curl -fsSL --retry 5 -H "Authorization: Bearer $token" -o "$dir.part/$name" \
         "https://$registry/v2/$repo/blobs/$ldigest"
       [ "sha256:$(sha256sum "$dir.part/$name" | cut -d' ' -f1)" = "$ldigest" ] ||
         die "layer $name does not match its digest"
@@ -116,12 +136,34 @@ fetch_release() {
 
 # ---------------------------------------------------------------- building
 
-# nix arguments that build the host against the release in $1.
+# Unpack the sources of the release in $1 into the store, as $1/nixos-a733
+# and $1/nixpkgs. Not left to Nix: with curl 8.24 it cannot read a large
+# tarball+file:// ("Truncated tar archive").
+unpack() {
+  local dir=$1 name tmp path
+  for name in nixos-a733 nixpkgs; do
+    [ ! -e "$dir/$name" ] || continue
+    tmp=$(mktemp -d "$STATE/unpack.XXXXXX")
+    mkdir "$tmp/source"
+    tar -xzf "$dir/$name.tar.gz" -C "$tmp/source" --strip-components=1 || return 1
+    path=$(nix store add --name source "$tmp/source") || return 1
+    nix-store --realise "$path" --add-root "$dir/$name" > /dev/null || return 1
+    rm -rf "$tmp"
+  done
+}
+
+# nix arguments that build the host against the release in $1. nixpkgs gets
+# the revision and date of the lock file, which the system's name holds.
 nix_args() {
-  local dir=$1 input
-  local args=(--no-write-lock-file --override-input "$A733_UPDATE_INPUT" "tarball+file://$dir/nixos-a733.tar.gz")
+  local dir=$1 input lib nixpkgs
+  rm -rf "$STATE"/unpack.*
+  unpack "$dir" || return 1
+  lib="path:$(readlink -f "$dir/nixos-a733")?rev=$(jq -r .rev "$dir/release.json")"
+  nixpkgs="path:$(readlink -f "$dir/nixpkgs")?$(jq -r '.nodes[.nodes.root.inputs.nixpkgs].locked |
+    "rev=\(.rev)&lastModified=\(.lastModified)"' "$dir/nixos-a733/flake.lock")"
+  local args=(--no-write-lock-file --override-input "$A733_UPDATE_INPUT" "$lib")
   for input in $A733_UPDATE_NIXPKGS_INPUTS; do
-    args+=(--override-input "$input" "tarball+file://$dir/nixpkgs.tar.gz")
+    args+=(--override-input "$input" "$nixpkgs")
   done
   printf '%s\n' "${args[@]}"
 }
@@ -135,19 +177,14 @@ config_attr() {
 # derivation: a host also builds small ones named after the kernel, such as
 # its initrd and its module tree. When this cannot tell, the build does.
 needs_kernel_build() {
-  local dir=$1 kernel plan
-  local -a args
-  mapfile -t args < <(nix_args "$dir")
-  kernel=$(nix eval --raw "${args[@]}" "$(config_attr).boot.kernelPackages.kernel.drvPath") || return 1
-  plan=$(nix build --dry-run --no-link "${args[@]}" "$(config_attr).system.build.toplevel" 2>&1) || return 1
+  local kernel plan
+  kernel=$(nix eval --raw "$@" "$(config_attr).boot.kernelPackages.kernel.drvPath") || return 1
+  plan=$(nix build --dry-run --no-link "$@" "$(config_attr).system.build.toplevel" 2>&1) || return 1
   sed -n '/will be built/,/will be fetched/p' <<< "$plan" | grep -F -- "$kernel" > /dev/null
 }
 
 build() {
-  local dir=$1
-  local -a args
-  mapfile -t args < <(nix_args "$dir")
-  nix build --no-link --print-out-paths "${args[@]}" "$(config_attr).system.build.toplevel"
+  nix build --no-link --print-out-paths "$@" "$(config_attr).system.build.toplevel"
 }
 
 # ----------------------------------------------------------- health check
@@ -210,9 +247,12 @@ fallback() {
   local previous generation
   previous=$(jq -r .previous "$TRIAL")
   generation=$(jq -r .generation "$TRIAL")
-  [ "$(readlink -f "$PROFILE")" != "$previous" ] || return 0
+  # Noted once all of it is done: the profile alone may have been switched
+  # when this was interrupted, with the boot menu still to write.
+  [ "$(jq -r .back "$TRIAL")" != true ] || return 0
   nix-env -p "$PROFILE" --switch-generation "$generation"
   "$previous/bin/switch-to-configuration" boot
+  jq '. + {back: true}' "$TRIAL" > "$TRIAL.new" && mv "$TRIAL.new" "$TRIAL"
   sync
   log "the boot default is generation $generation again until the trial ends"
 }
@@ -237,7 +277,8 @@ reject() {
 # ------------------------------------------------------------------ run
 
 run() {
-  local dir version system
+  local dir version system out
+  local -a args
   dir=$(fetch_release)
   version=$(jq -r .version "$dir/release.json")
 
@@ -245,12 +286,16 @@ run() {
     log "a trial is still open, nothing to do until it ends"
     return 0
   fi
-  if needs_kernel_build "$dir"; then
+  # On its own, so that a failure stops here: without the arguments the host
+  # would be built against the release in its lock file.
+  out=$(nix_args "$dir")
+  mapfile -t args <<< "$out"
+  if needs_kernel_build "${args[@]}"; then
     log "$version: the cache has no kernel for it yet, trying again next time"
     event skipped "nixos-a733 $version: kernel not in the cache yet" version="$version"
     return 0
   fi
-  system=$(build "$dir")
+  system=$(build "${args[@]}")
   try "$system" "$version"
 }
 
@@ -301,7 +346,8 @@ try() {
   generation=${generation%-link}
   mkdir -p "$STATE"
   jq -n --arg system "$system" --arg version "$version" --arg previous "$current" \
-    --arg generation "$generation" --arg time "$(now)" '$ARGS.named' > "$TRIAL.new"
+    --arg generation "$generation" --arg boot "$BOOT" --arg time "$(now)" \
+    '$ARGS.named' > "$TRIAL.new"
   mv "$TRIAL.new" "$TRIAL"
   sync
   if ! keep "$system"; then
@@ -320,6 +366,8 @@ confirm() {
   current=$(readlink -f /run/current-system)
   [ -e "$ALERT" ] && led alert
   [ -e "$TRIAL" ] || return 0
+  # Opened in this boot, before this ran: its restart is still to come.
+  [ "$(jq -r .boot "$TRIAL")" != "$BOOT" ] || return 0
   local system version
   system=$(jq -r .system "$TRIAL")
   version=$(jq -r .version "$TRIAL")
@@ -368,7 +416,12 @@ ack() {
 }
 
 case ${1:-} in
-  run) run ;;
+  run)
+    trap '[ $? -eq 0 ] || run_failed' EXIT
+    run
+    run_worked
+    ;;
+  nix-args) nix_args "${2:?usage: a733-update nix-args <release directory>}" ;;
   try) try "${2:?usage: a733-update try <system> [version]}" "${3:-by hand}" ;;
   fallback) fallback ;;
   confirm) confirm ;;
@@ -379,5 +432,5 @@ case ${1:-} in
     ;;
   status | "") status ;;
   ack) ack ;;
-  *) die "usage: a733-update [status|ack|run|try|fallback|confirm|notify|test-notify]" ;;
+  *) die "usage: a733-update [status|ack|run|nix-args|try|fallback|confirm|notify|test-notify]" ;;
 esac
