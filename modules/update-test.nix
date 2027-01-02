@@ -123,7 +123,8 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_fails("test -e ${trial}", timeout=300)
         assert default() == good
         machine.fail("test -e /var/lib/a733-update/alert")
-        machine.succeed("systemctl reboot --no-block")
+        # Not at once: the shell has to answer before it goes down.
+        machine.succeed("systemd-run --on-active=2 systemctl reboot")
         next_start()
         assert running() == good
 
