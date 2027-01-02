@@ -42,7 +42,7 @@ if ! jq --arg file "$dir/token" --arg kind "$kind" '
 fi
 
 jq -n --arg kind "$kind" --arg summary "$summary" --arg reason "$reason" --arg url "$url" \
-  --arg host "${GITHUB_REPOSITORY##*/}" --arg time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
+  --arg host "[CI] ${GITHUB_REPOSITORY##*/}" --arg time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
   {$kind, $host, $time, summary: ($summary + if $url == "" then "" else "\n" + $url end)}
   + if $reason == "" then {} else {$reason} end' > "$dir/outbox/1.json"
 
