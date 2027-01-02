@@ -64,6 +64,9 @@ when OpenSSH is on), the paths in `health.mounts` are mounted, and
 - The status LED (`led.path`, the red LED on the Zero 3W) stays on instead
   of its heartbeat until `a733-update ack`, or until a later update passes.
 - The login screen shows the failure under Services.
+- A run that stops on an error before it has anything to try (no network, a
+  release it cannot read) counts as a failure too. It is told once, and the
+  alert goes away by itself when a later run gets to its end.
 - `a733-update status` prints the open trial, the last event, the alert and
   the notifications still to send.
 - Every notifier in `hardware.a733.update.notify` gets the event. None is
