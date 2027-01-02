@@ -29,6 +29,7 @@ PROFILE=/nix/var/nix/profiles/system
 ALERT=$STATE/alert
 OUTBOX=$STATE/outbox
 LAST=$STATE/last
+BOOT=$(cat /proc/sys/kernel/random/boot_id)
 
 export NIX_CONFIG="extra-experimental-features = nix-command flakes
 ${NIX_CONFIG:-}"
@@ -246,9 +247,12 @@ fallback() {
   local previous generation
   previous=$(jq -r .previous "$TRIAL")
   generation=$(jq -r .generation "$TRIAL")
-  [ "$(readlink -f "$PROFILE")" != "$previous" ] || return 0
+  # Noted once all of it is done: the profile alone may have been switched
+  # when this was interrupted, with the boot menu still to write.
+  [ "$(jq -r .back "$TRIAL")" != true ] || return 0
   nix-env -p "$PROFILE" --switch-generation "$generation"
   "$previous/bin/switch-to-configuration" boot
+  jq '. + {back: true}' "$TRIAL" > "$TRIAL.new" && mv "$TRIAL.new" "$TRIAL"
   sync
   log "the boot default is generation $generation again until the trial ends"
 }
@@ -342,7 +346,8 @@ try() {
   generation=${generation%-link}
   mkdir -p "$STATE"
   jq -n --arg system "$system" --arg version "$version" --arg previous "$current" \
-    --arg generation "$generation" --arg time "$(now)" '$ARGS.named' > "$TRIAL.new"
+    --arg generation "$generation" --arg boot "$BOOT" --arg time "$(now)" \
+    '$ARGS.named' > "$TRIAL.new"
   mv "$TRIAL.new" "$TRIAL"
   sync
   if ! keep "$system"; then
@@ -361,6 +366,8 @@ confirm() {
   current=$(readlink -f /run/current-system)
   [ -e "$ALERT" ] && led alert
   [ -e "$TRIAL" ] || return 0
+  # Opened in this boot, before this ran: its restart is still to come.
+  [ "$(jq -r .boot "$TRIAL")" != "$BOOT" ] || return 0
   local system version
   system=$(jq -r .system "$TRIAL")
   version=$(jq -r .version "$TRIAL")
